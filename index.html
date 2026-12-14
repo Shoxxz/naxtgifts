@@ -1542,17 +1542,42 @@
       return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgTag)}`;
     }
 
+    function normalizeQrDataUrl(raw, fallbackUri = "") {
+      const str = String(raw || "").trim();
+      if (str.startsWith("data:image/svg+xml;base64,")) {
+        return str;
+      }
+      if (str.startsWith("data:image/svg+xml")) {
+        const commaIdx = str.indexOf(",");
+        if (commaIdx >= 0) {
+          let svgPart = str.slice(commaIdx + 1);
+          try {
+            svgPart = decodeURIComponent(svgPart);
+          } catch {}
+          return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgPart)}`;
+        }
+      }
+      if (str.startsWith("<svg")) {
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(str)}`;
+      }
+      if (str.startsWith("data:image/") || str.startsWith("https://")) {
+        return str;
+      }
+      return fallbackUri ? generateQrCodeSvgDataUrl(fallbackUri) : "";
+    }
+
     function getLocalRateGate(identifier) {
-      const key = `nx_rate_${identifier.toLowerCase()}`;
+      const key = `nx_rate_${String(identifier || "").toLowerCase()}`;
       try {
-        return JSON.parse(sessionStorage.getItem(key) || '{"fails":0,"lockedUntil":0}');
+        const raw = sessionStorage.getItem(key);
+        return raw ? JSON.parse(raw) : { fails: 0, lockedUntil: 0 };
       } catch {
         return { fails: 0, lockedUntil: 0 };
       }
     }
 
     function setLocalRateGate(identifier, data) {
-      const key = `nx_rate_${identifier.toLowerCase()}`;
+      const key = `nx_rate_${String(identifier || "").toLowerCase()}`;
       try {
         sessionStorage.setItem(key, JSON.stringify(data));
       } catch {}
@@ -3608,11 +3633,15 @@
               friendlyName: `NaxtGifts-${Date.now()}`
             });
             if (enrollErr) throw new Error(enrollErr.message || "Erro ao iniciar configuração 2FA.");
+            const fallbackOtpUri =
+              enrollData.totp.uri ||
+              `otpauth://totp/NaxtGifts:${encodeURIComponent(email)}?secret=${enrollData.totp.secret}&issuer=NaxtGifts`;
             adminPending2fa = {
               mode: "supabase_enroll",
               email,
               factorId: enrollData.id,
-              qrDataUrl: enrollData.totp.qr_code,
+              qrDataUrl: normalizeQrDataUrl(enrollData.totp.qr_code, fallbackOtpUri),
+              fallbackQrDataUrl: generateQrCodeSvgDataUrl(fallbackOtpUri),
               manualSecret: enrollData.totp.secret
             };
           }
@@ -3643,11 +3672,13 @@
           }
 
           const otpUri = `otpauth://totp/NaxtGifts:${encodeURIComponent(email)}?secret=${acl.totpSecret}&issuer=NaxtGifts`;
+          const generatedQr = generateQrCodeSvgDataUrl(otpUri);
           adminPending2fa = {
             mode: acl.totpEnrolled ? "local_verify" : "local_enroll",
             email,
             totpSecret: acl.totpSecret,
-            qrDataUrl: acl.totpEnrolled ? "" : generateQrCodeSvgDataUrl(otpUri),
+            qrDataUrl: acl.totpEnrolled ? "" : generatedQr,
+            fallbackQrDataUrl: generatedQr,
             manualSecret: acl.totpEnrolled ? "" : acl.totpSecret
           };
         }
@@ -3788,7 +3819,7 @@
               ${
                 isEnroll && adminPending2fa.qrDataUrl
                   ? `<div class="bg-[#18181F] border border-[#262630] rounded-2xl p-4 text-center space-y-2.5">
-                      <img src="${adminPending2fa.qrDataUrl}" alt="QR Code 2FA" class="w-44 h-44 mx-auto rounded-xl bg-white p-2" />
+                      <img src="${escapeAttr(adminPending2fa.qrDataUrl)}" data-fallback-qr="${escapeAttr(adminPending2fa.fallbackQrDataUrl || "")}" onerror="if(this.dataset.fallbackQr && this.src !== this.dataset.fallbackQr){this.src = this.dataset.fallbackQr;}" alt="QR Code 2FA" class="w-44 h-44 mx-auto rounded-xl bg-white p-2 object-contain" />
                       <div class="text-[11px] text-[#A1A1AA]">
                         Chave manual: <code class="text-brand-primary font-bold select-all">${escapeHTML(adminPending2fa.manualSecret)}</code>
                       </div>
@@ -4134,7 +4165,7 @@
                 <button type="submit" class="flex-1 py-3 rounded-xl bg-brand-primary text-white text-xs font-extrabold">Salvar Produto</button>
                 ${
                   editing
-                    ? `<button type="button" onclick="adminEditingProductId = null; renderAdminTabContent()" class="px-4 py-3 rounded-xl bg-[#18181F] text-xs font-bold">Cancelar</button>`
+                    ? `<button type="button" onclick="adminCancelEditProduct()" class="px-4 py-3 rounded-xl bg-[#18181F] text-xs font-bold">Cancelar</button>`
                     : ""
                 }
               </div>
@@ -4154,7 +4185,7 @@
                     <p class="text-xs text-brand-primary font-bold">${formatBRL(p.basePrice)} / un</p>
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="adminEditingProductId = '${escapeAttr(p.id)}'; renderAdminTabContent()" class="px-3 py-1.5 rounded-xl bg-[#18181F] text-xs font-bold">Editar</button>
+                    <button type="button" onclick="adminStartEditProduct('${escapeAttr(p.id)}')" class="px-3 py-1.5 rounded-xl bg-[#18181F] text-xs font-bold">Editar</button>
                     <button type="button" onclick="adminToggleProductActive('${escapeAttr(p.id)}')" class="px-3 py-1.5 rounded-xl bg-[#18181F] text-xs font-bold">${p.active !== false ? "Pausar" : "Ativar"}</button>
                     <button type="button" onclick="adminDeleteProduct('${escapeAttr(p.id)}')" class="px-3 py-1.5 rounded-xl bg-red-500/20 text-red-400 text-xs font-bold">Excluir</button>
                   </div>
@@ -4684,12 +4715,17 @@
           (url, i) => `
         <div class="relative">
           <img data-cloud-src="${escapeAttr(url)}" src="${escapeAttr(url)}" class="w-14 h-14 rounded-xl object-cover border border-[#262630]" />
-          <button type="button" onclick="adminGalleryDraftPhotos.splice(${i}, 1); renderAdminGalleryDraftThumbs()" class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold">✕</button>
+          <button type="button" onclick="adminRemoveGalleryDraftPhoto(${i})" class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold">✕</button>
         </div>
       `
         )
         .join("");
       hydrateCloudImages(box);
+    }
+
+    function adminRemoveGalleryDraftPhoto(idx) {
+      adminGalleryDraftPhotos.splice(idx, 1);
+      renderAdminGalleryDraftThumbs();
     }
 
     async function adminHandleGalleryPhotosUpload(e) {
@@ -4778,6 +4814,16 @@
     }
 
     // Products Admin Actions
+    function adminStartEditProduct(prodId) {
+      adminEditingProductId = prodId;
+      renderAdminTabContent();
+    }
+
+    function adminCancelEditProduct() {
+      adminEditingProductId = null;
+      renderAdminTabContent();
+    }
+
     async function adminSaveProduct(e) {
       e.preventDefault();
       assertValidAdminSession();
@@ -5330,11 +5376,14 @@ end $$;`;
       adminDownloadOrderZip,
       adminHandleGalleryPhotosUpload,
       renderAdminGalleryDraftThumbs,
+      adminRemoveGalleryDraftPhoto,
       adminStartEditGallery,
       adminCancelEditGallery,
       adminSaveGalleryItem,
       adminToggleGalleryActive,
       adminDeleteGalleryItem,
+      adminStartEditProduct,
+      adminCancelEditProduct,
       adminSaveProduct,
       adminToggleProductActive,
       adminDeleteProduct,
@@ -5364,6 +5413,22 @@ end $$;`;
     (async function boot() {
       restoreCartFromStorage();
       await initSupabaseClient();
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (sessionData?.session?.user && aalData?.currentLevel === "aal2") {
+            const { data: rpcAcl } = await supabase.rpc("claim_or_verify_super_admin");
+            if (rpcAcl?.ok) {
+              state.isAdminAuthenticated = true;
+              state.admin2faVerified = true;
+              state.adminUserEmail = sessionData.session.user.email || "";
+              state.adminCsrfToken = generateCsrfToken();
+              startAdminIdleWatchdog();
+            }
+          }
+        } catch {}
+      }
       updateRouteView();
       await loadInitialCloudData();
       attachRealtimeListeners();
