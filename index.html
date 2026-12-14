@@ -913,7 +913,7 @@
         artworkType: "magnet-5x5",
         imageUrl: "",
         description: "Fotoímã quadrado 5x5cm com impressão fotográfica em alta definição, laminação protetora e manta magnética total no verso.",
-        finishes: ["Brilhante", "Fosco Sedoso"],
+        finishes: ["Brilhante"],
         kitOptions: [
           { label: "Avulso (1 un)", qty: 1, discountPct: 0 },
           { label: "Pack 3 un (-5%)", qty: 3, discountPct: 5 }
@@ -931,7 +931,7 @@
         artworkType: "broche-58",
         imageUrl: "",
         description: "Botton redondo 5,8cm com base metálica, alfinete resistente e película protetora contra umidade e riscos.",
-        finishes: ["Brilhante", "Fosco Sedoso"],
+        finishes: ["Brilhante"],
         kitOptions: [
           { label: "Avulso (1 un)", qty: 1, discountPct: 0 },
           { label: "Pack 3 un (-5%)", qty: 3, discountPct: 5 }
@@ -949,7 +949,7 @@
         artworkType: "magnet-retro",
         imageUrl: "",
         description: "Fotoímã 5x5cm ideal para adicionar data ou frase curta na base da foto. Acabamento fosco ou brilho.",
-        finishes: ["Fosco Sedoso", "Brilhante"],
+        finishes: ["Brilhante"],
         kitOptions: [
           { label: "Avulso (1 un)", qty: 1, discountPct: 0 },
           { label: "Pack 4 un (-8%)", qty: 4, discountPct: 8 }
@@ -967,7 +967,7 @@
         artworkType: "broche-art",
         imageUrl: "",
         description: "Perfeito para mochilas, jaquetas e ecobags. Envie sua ilustração, logo ou foto favorita em alta definição.",
-        finishes: ["Fosco Sedoso", "Brilhante"],
+        finishes: ["Brilhante"],
         kitOptions: [
           { label: "Avulso (1 un)", qty: 1, discountPct: 0 },
           { label: "Pack 3 un (-5%)", qty: 3, discountPct: 5 }
@@ -985,7 +985,7 @@
         artworkType: "kit-imas",
         imageUrl: "",
         description: "Monte uma galeria completa na sua geladeira ou mural metálico com 9 fotos diferentes no formato 5x5cm.",
-        finishes: ["Brilhante", "Fosco Sedoso"],
+        finishes: ["Brilhante"],
         kitOptions: [
           { label: "Kit 6 un (-10%)", qty: 6, discountPct: 10 },
           { label: "Kit 9 un (-15%)", qty: 9, discountPct: 15 },
@@ -1004,7 +1004,7 @@
         artworkType: "kit-imas-pro",
         imageUrl: "",
         description: "Nosso kit mais vantajoso para eternizar viagens, família e pets em 18 fotoímãs 5x5cm personalizados.",
-        finishes: ["Brilhante", "Fosco Sedoso"],
+        finishes: ["Brilhante"],
         kitOptions: [
           { label: "Kit 18 un (-22%)", qty: 18, discountPct: 22 },
           { label: "Kit 12 un (-18%)", qty: 12, discountPct: 18 }
@@ -1022,7 +1022,7 @@
         artworkType: "kit-broches",
         imageUrl: "",
         description: "Combine 5 artes ou fotos diferentes em broches redondos de 5,8cm com desconto progressivo.",
-        finishes: ["Fosco Sedoso", "Brilhante"],
+        finishes: ["Brilhante"],
         kitOptions: [
           { label: "Kit 3 un (-10%)", qty: 3, discountPct: 10 },
           { label: "Kit 5 un (-16%)", qty: 5, discountPct: 16 },
@@ -1041,7 +1041,7 @@
         artworkType: "combo-presente",
         imageUrl: "",
         description: "Combo especial com 9 peças personalizadas (fotoímãs 5x5cm e broches 5,8cm) prontas para presentear.",
-        finishes: ["Brilhante", "Fosco Sedoso"],
+        finishes: ["Brilhante"],
         kitOptions: [
           { label: "Combo 9 peças (-18%)", qty: 9, discountPct: 18 },
           { label: "Combo 15 peças (-22%)", qty: 15, discountPct: 22 }
@@ -1750,7 +1750,7 @@
 
         const prodList = await cloudGetAllDocs("products");
         if (prodList.length > 0) {
-          state.products = prodList;
+          state.products = prodList.map((p) => ({ ...p, finishes: ["Brilhante"] }));
         } else {
           state.products = structuredClone(SEED_PRODUCTS);
           if (!isSupabaseConfigured || !supabase) {
@@ -1811,6 +1811,9 @@
       const row = payload.new || payload.old;
       if (!row || !row.id) return;
       const item = payload.new ? { id: payload.new.id, ...(payload.new.data || {}) } : null;
+      if (item && targetArr === state.products) {
+        item.finishes = ["Brilhante"];
+      }
       const idx = targetArr.findIndex((x) => x.id === row.id);
       if (payload.eventType === "DELETE") {
         if (idx >= 0) targetArr.splice(idx, 1);
@@ -2352,7 +2355,7 @@
         const foundIdx = (product.kitOptions || []).findIndex((k) => k.qty === preserveQty);
         if (foundIdx >= 0) currentModalState.selectedKitIndex = foundIdx;
       }
-      currentModalState.selectedFinish = (product.finishes || ["Brilhante"])[0];
+      currentModalState.selectedFinish = "Brilhante";
       currentModalState.activeSlotIndex = 0;
       currentModalState.lowResWarning = false;
 
@@ -2409,7 +2412,7 @@
         .join("");
 
       const finBox = document.getElementById("modal-finish-options");
-      finBox.innerHTML = (product.finishes || ["Brilhante", "Fosco Sedoso"])
+      finBox.innerHTML = ["Brilhante"]
         .map((fin) => {
           const active = fin === currentModalState.selectedFinish;
           return `<button type="button" onclick="selectModalFinish('${escapeAttr(fin)}')" class="px-3.5 py-2.5 rounded-xl text-xs font-extrabold border transition-all ${
@@ -4868,7 +4871,7 @@
         description: document.getElementById("prod-form-desc").value.trim(),
         imageUrl,
         artworkType: category === "Broches" ? "broche-58" : homePlacement === "kit" ? "kit-imas" : "magnet-5x5",
-        finishes: ["Brilhante", "Fosco Sedoso"],
+        finishes: ["Brilhante"],
         kitOptions: kitOptions.length ? kitOptions : [{ label: "Avulso (1 un)", qty: 1, discountPct: 0 }],
         active: existing?.active !== false
       };
