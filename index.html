@@ -3549,7 +3549,16 @@
             authData = signInData;
           }
 
-          let acl = await cloudGetDoc("store_settings", "admin_acl");
+          let acl = null;
+          try {
+            const { data: rpcAcl } = await supabase.rpc("claim_or_verify_super_admin");
+            if (rpcAcl && rpcAcl.acl) acl = rpcAcl.acl;
+          } catch {}
+
+          if (!acl) {
+            acl = await cloudGetDoc("store_settings", "admin_acl");
+          }
+
           if (!acl) {
             const newAcl = {
               adminUid: authData.user.id,
@@ -3561,9 +3570,9 @@
             try {
               await cloudSetDoc("store_settings", "admin_acl", newAcl, "insert");
               acl = newAcl;
-            } catch {
+            } catch (aclErr) {
               await supabase.auth.signOut();
-              showErr("Permissão admin_acl pendente. Rode o script da aba 6 no SQL Editor do Supabase.");
+              showErr(`Permissão admin_acl pendente (${aclErr?.message || "verifique o SQL no Supabase"}).`);
               return;
             }
           }
@@ -5071,6 +5080,38 @@ begin
   );
 end;
 $$;
+
+create or replace function public.claim_or_verify_super_admin()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid text := auth.uid()::text;
+  v_email text := lower(trim(coalesce(auth.jwt()->>'email', '')));
+  v_acl jsonb;
+begin
+  if v_uid is null or v_email = '' then
+    return jsonb_build_object('ok', false, 'reason', 'not_authenticated');
+  end if;
+  select data into v_acl from public.store_settings where id = 'admin_acl';
+  if v_acl is null then
+    v_acl := jsonb_build_object(
+      'adminUid', v_uid,
+      'adminEmail', v_email,
+      'role', 'super_admin',
+      'active', true,
+      'createdAt', now()
+    );
+    insert into public.store_settings (id, data) values ('admin_acl', v_acl);
+    return jsonb_build_object('ok', true, 'acl', v_acl);
+  end if;
+  if lower(trim(coalesce(v_acl->>'adminEmail', ''))) = v_email then
+    v_acl := v_acl || jsonb_build_object('adminUid', v_uid, 'role', 'super_admin', 'active', true);
+    update public.store_settings set data = v_acl, updated_at = now() where id = 'admin_acl';
+    return jsonb_build_object('ok', true, 'acl', v_acl);
+  end if;
+  return jsonb_build_object('ok', false, 'acl', v_acl);
+end;
+$$;
+grant execute on function public.claim_or_verify_super_admin() to authenticated;
 
 create or replace function public.track_order_public(p_order_id text)
 returns jsonb language plpgsql security definer set search_path = public as $$
