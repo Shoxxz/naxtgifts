@@ -823,6 +823,7 @@
     // 0. SUPABASE CONFIG & PRIVATE ADMIN GATEWAY CONSTANTS
     // =========================================================================
     const SUPABASE_URL = "https://sjqjcrwvbachvjprdudj.supabase.co";
+    // Cole abaixo sua chave "anon public" / publishable do Supabase
     const SUPABASE_ANON_KEY = "sb_publishable_jXJuTZ4INJq9eSMQ4fjc6w_4teJQrp_";
     const STORAGE_BUCKET = "naxtgifts";
 
@@ -835,18 +836,25 @@
 
     const isSupabaseConfigured =
       SUPABASE_URL.startsWith("https://") &&
-      SUPABASE_ANON_KEY.length > 30 &&
+      SUPABASE_ANON_KEY.length > 20 &&
       !SUPABASE_ANON_KEY.includes("sb_publishable_jXJuTZ4INJq9eSMQ4fjc6w_4teJQrp_");
 
     let supabase = null;
 
     async function initSupabaseClient() {
       if (!isSupabaseConfigured || supabase) return supabase;
-      try {
-        const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-        supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      } catch (err) {
-        console.warn("Supabase CDN indisponível, usando fallback IndexedDB:", err);
+      const cdnUrls = [
+        "https://esm.sh/@supabase/supabase-js@2",
+        "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"
+      ];
+      for (const url of cdnUrls) {
+        try {
+          const { createClient } = await import(url);
+          supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+          if (supabase) break;
+        } catch (err) {
+          console.warn("Falha ao carregar Supabase via", url, err);
+        }
       }
       return supabase;
     }
@@ -1096,8 +1104,6 @@
       adminActiveTab: "orders",
       adminOrderFilter: "Em Aberto",
       adminOrderSearch: "",
-      adminConfirmDeleteId: "",
-      adminConfirmPurgeArchived: false,
       adminSecurityLogs: [],
       adminAuditLogs: []
     };
@@ -1128,6 +1134,7 @@
     let adminEditingGalleryId = null;
     let adminEditingProductId = null;
     let lightboxState = { item: null, photoIndex: 0 };
+    let adminPendingConfirmAction = null;
 
     // =========================================================================
     // 2. INDEXEDDB FALLBACK & CLOUD DATA LAYER
@@ -1897,8 +1904,8 @@
       if (type === "broche-58" || type === "broche-art") {
         return `
           <div class="w-full h-full bg-gradient-to-br from-[#161926] via-[#1C2133] to-[#131520] flex items-center justify-center p-4">
-            <div class="w-28 h-28 rounded-full bg-gradient-to-tr from-sky-500 via-pink-500 to-amber-400 p-1 shadow-xl">
-              <div class="w-full h-full rounded-full bg-[#121217] flex flex-col items-center justify-center text-center relative overflow-hidden">
+            <div class="w-28 h-28 rounded-full bg-gradient-to-tr from-[#0077E6] via-cyan-500 to-[#EC4899] p-1 shadow-xl">
+              <div class="w-full h-full rounded-full bg-[#12141E] flex flex-col items-center justify-center text-center relative overflow-hidden">
                 <div class="glossy-overlay absolute inset-0"></div>
                 <span class="text-2xl">🧷</span>
                 <span class="text-[10px] font-extrabold text-white mt-0.5">Broche 5,8cm</span>
@@ -1909,11 +1916,11 @@
       }
       if (type === "kit-imas" || type === "kit-imas-pro") {
         return `
-          <div class="w-full h-full bg-gradient-to-br from-[#231424] via-[#18181F] to-[#14141D] grid grid-cols-3 gap-2 p-4 items-center">
+          <div class="w-full h-full bg-gradient-to-br from-[#231424] via-[#181824] to-[#111927] grid grid-cols-3 gap-2 p-4 items-center">
             ${[1, 2, 3, 4, 5, 6]
               .map(
                 (i) => `<div class="aspect-square rounded-lg bg-gradient-to-br ${
-                  i % 2 === 0 ? "from-pink-500/35 to-purple-500/25" : "from-rose-500/30 to-amber-500/25"
+                  i % 2 === 0 ? "from-pink-500/35 to-purple-500/25" : "from-blue-500/35 to-cyan-500/25"
                 } border border-white/10 flex items-center justify-center text-sm">🧲</div>`
               )
               .join("")}
@@ -1922,16 +1929,16 @@
       }
       if (type === "kit-broches") {
         return `
-          <div class="w-full h-full bg-gradient-to-br from-[#18181F] via-[#1E1624] to-[#261425] flex items-center justify-center gap-2 p-4">
+          <div class="w-full h-full bg-gradient-to-br from-[#131C2E] via-[#181824] to-[#261425] flex items-center justify-center gap-2 p-4">
             <div class="w-16 h-16 rounded-full bg-pink-500/30 border-2 border-pink-400/50 flex items-center justify-center text-xl">🧷</div>
-            <div class="w-20 h-20 rounded-full bg-fuchsia-500/35 border-2 border-fuchsia-400/60 flex items-center justify-center text-2xl shadow-lg">✨</div>
+            <div class="w-20 h-20 rounded-full bg-blue-500/35 border-2 border-blue-400/60 flex items-center justify-center text-2xl shadow-lg">✨</div>
             <div class="w-16 h-16 rounded-full bg-purple-500/30 border-2 border-purple-400/50 flex items-center justify-center text-xl">🎨</div>
           </div>
         `;
       }
       if (type === "combo-presente") {
         return `
-          <div class="w-full h-full bg-gradient-to-br from-[#241423] via-[#18181F] to-[#1F1522] flex flex-col items-center justify-center p-4 text-center">
+          <div class="w-full h-full bg-gradient-to-br from-[#241423] via-[#1A1A26] to-[#112030] flex flex-col items-center justify-center p-4 text-center">
             <span class="text-4xl mb-1">🎁</span>
             <span class="text-xs font-extrabold text-white">Combo Presente</span>
             <span class="text-[10px] text-[#A1A1AA]">Ímãs 5x5cm + Broches 5,8cm</span>
@@ -1939,8 +1946,8 @@
         `;
       }
       return `
-        <div class="w-full h-full bg-gradient-to-br from-[#221526] via-[#18181F] to-[#15151D] flex items-center justify-center p-4">
-          <div class="w-28 h-28 rounded-2xl bg-[#18181F] border-2 border-white/15 shadow-xl flex flex-col items-center justify-center text-center relative overflow-hidden">
+        <div class="w-full h-full bg-gradient-to-br from-[#221526] via-[#181822] to-[#131B29] flex items-center justify-center p-4">
+          <div class="w-28 h-28 rounded-2xl bg-[#1F1F2B] border-2 border-white/15 shadow-xl flex flex-col items-center justify-center text-center relative overflow-hidden">
             <div class="glossy-overlay absolute inset-0"></div>
             <span class="text-2xl">🧲</span>
             <span class="text-[10px] font-extrabold text-white mt-0.5">Fotoímã 5x5cm</span>
@@ -2878,13 +2885,13 @@
       box.innerHTML = `
         <p class="text-[11px] font-bold text-[#A1A1AA]">Entrega para ${escapeHTML(q.city)} - ${escapeHTML(q.uf)}</p>
         <button type="button" onclick="selectShippingMethod('pac')" class="w-full p-2.5 rounded-xl border text-left flex items-center justify-between text-xs ${
-          state.selectedShippingMethod === "pac" ? "border-brand-primary bg-brand-primary/15 text-white" : "border-[#262630] bg-[#121217] text-[#E4E4E7]"
+          state.selectedShippingMethod === "pac" ? "border-brand-primary bg-brand-primary/15 text-white" : "border-[#262630] bg-[#18181F] text-[#E4E4E7]"
         }">
           <span>Econômico / PAC (${q.pacDays})</span>
           <strong>${totals.freeShipping ? "Grátis" : formatBRL(q.pac)}</strong>
         </button>
         <button type="button" onclick="selectShippingMethod('sedex')" class="w-full p-2.5 rounded-xl border text-left flex items-center justify-between text-xs ${
-          state.selectedShippingMethod === "sedex" ? "border-brand-primary bg-brand-primary/15 text-white" : "border-[#262630] bg-[#121217] text-[#E4E4E7]"
+          state.selectedShippingMethod === "sedex" ? "border-brand-primary bg-brand-primary/15 text-white" : "border-[#262630] bg-[#18181F] text-[#E4E4E7]"
         }">
           <span>Expresso / SEDEX (${q.sedexDays})</span>
           <strong>${totals.freeShipping ? "Grátis" : formatBRL(q.sedex)}</strong>
@@ -3175,7 +3182,6 @@
           date: new Date().toLocaleDateString("pt-BR"),
           createdAt: new Date().toISOString(),
           status: "Aguardando Conferência",
-          archived: false,
           trackingCode: "Aguardando postagem",
           customer: { ...checkoutState.customer },
           shipping: {
@@ -3192,7 +3198,8 @@
           subtotal: totals.subtotal,
           discount: totals.discount,
           total: pixFinalTotal,
-          items: uploadedItems
+          items: uploadedItems,
+          archived: false
         };
 
         await cloudSetDoc("orders", orderId, orderRecord, "insert");
@@ -3378,7 +3385,7 @@
     }
 
     // =========================================================================
-    // 12. PRIVATE ADMIN GATEWAY (2FA TOTP + WATCHDOG + 6-TAB CMS)
+    // 12. PRIVATE ADMIN GATEWAY (2FA TOTP + WATCHDOG + 6-TAB CMS + CLEANUP)
     // =========================================================================
     function startAdminIdleWatchdog() {
       adminLastActivityAt = Date.now();
@@ -3449,13 +3456,19 @@
           const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
 
           if (signInErr) {
-            const existingAcl = await cloudGetDoc("store_settings", "admin_acl");
-            if (!existingAcl) {
+            const { data: aclGate, error: rpcErr } = await supabase.rpc("verify_admin_gateway_acl");
+            const hasExistingAdmin = !rpcErr && aclGate && aclGate.hasAdmin === true;
+
+            if (!hasExistingAdmin) {
               const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({ email, password });
               if (signUpErr || !signUpData?.user) {
                 await checkAdminRateLimit(email, "fail");
                 await recordSecurityEvent("ADMIN_LOGIN_FAILED", `Falha de login para ${email}`);
-                showErr("Não foi possível autenticar.");
+                showErr(signUpErr?.message || "Não foi possível autenticar.");
+                return;
+              }
+              if (!signUpData.session) {
+                showErr("Confirme o e-mail no Supabase ou desative 'Confirm email' em Auth -> Providers.");
                 return;
               }
               authData = signUpData;
@@ -3481,11 +3494,30 @@
             authData = signInData;
           }
 
-          const acl = await cloudGetDoc("store_settings", "admin_acl");
+          let acl = await cloudGetDoc("store_settings", "admin_acl");
+          if (!acl) {
+            const { data: aclGate } = await supabase.rpc("verify_admin_gateway_acl");
+            if (aclGate && aclGate.hasAdmin === false) {
+              await cloudSetDoc(
+                "store_settings",
+                "admin_acl",
+                {
+                  adminUid: authData.user.id,
+                  adminEmail: email,
+                  role: "super_admin",
+                  active: true,
+                  createdAt: new Date().toISOString()
+                },
+                "insert"
+              );
+              acl = await cloudGetDoc("store_settings", "admin_acl");
+            }
+          }
+
           if (!acl || acl.adminUid !== authData.user.id || acl.role !== "super_admin" || acl.active === false) {
             await supabase.auth.signOut();
-            await recordSecurityEvent("UNAUTHORIZED_USER_GATEWAY_ATTEMPT", `Usuário comum bloqueado: ${email}`);
-            showErr("Acesso negado.");
+            await recordSecurityEvent("UNAUTHORIZED_USER_GATEWAY_ATTEMPT", `Usuário bloqueado no gateway: ${email}`);
+            showErr("Acesso negado. Verifique se o script SQL foi executado no Supabase.");
             return;
           }
 
@@ -3594,6 +3626,7 @@
             showErr("Código 2FA inválido ou expirado.");
             return;
           }
+          await supabase.auth.refreshSession().catch(() => {});
         } else {
           const ok = await verifyTotpToken(adminPending2fa.totpSecret, code);
           if (!ok) {
@@ -3746,9 +3779,9 @@
       }
 
       // AUTHENTICATED 6-TAB ADMIN CMS DASHBOARD
-      const openOrdersCount = state.orders.filter((o) => !o.archived).length;
+      const activeOrdersCount = state.orders.filter((o) => !o.archived).length;
       const tabs = [
-        { id: "orders", label: `1. Pedidos (${openOrdersCount})` },
+        { id: "orders", label: `1. Pedidos (${activeOrdersCount})` },
         { id: "gallery", label: `2. Galeria (${state.gallery.length})` },
         { id: "products", label: `3. Produtos (${state.products.length})` },
         { id: "cms", label: "4. Textos & Avaliações" },
@@ -3759,8 +3792,11 @@
       shell.innerHTML = `
         <header class="sticky top-0 z-30 bg-[#09090B]/95 backdrop-blur-md border-b border-[#262630] px-4 sm:px-6 py-4">
           <div class="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
               <span class="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-400 text-xs font-extrabold">🛡️ 2FA Ativo</span>
+              <span class="px-3 py-1 rounded-xl ${isSupabaseConfigured && supabase ? "bg-sky-500/15 text-sky-400" : "bg-amber-500/15 text-amber-400"} text-xs font-extrabold">
+                ${isSupabaseConfigured && supabase ? "☁️ Nuvem Supabase Conectada" : "⚠️ Modo Local (Sem Supabase)"}
+              </span>
               <div>
                 <h1 class="text-base sm:text-lg font-extrabold text-white">Painel Administrativo — ${escapeHTML(state.settings.storeName)}</h1>
                 <p class="text-[11px] text-[#A1A1AA]">Sessão: ${escapeHTML(state.adminUserEmail)} • Expira em <strong id="admin-idle-countdown" class="text-brand-primary">15:00</strong></p>
@@ -3798,89 +3834,86 @@
 
     function switchAdminTab(tabId) {
       state.adminActiveTab = tabId;
+      adminPendingConfirmAction = null;
       renderAdminRoute();
     }
 
-    function isOrderFinalized(order) {
-      return order.status === "Entregue" || order.status === "Pagamento Recusado";
+    function isOrderCompletedStatus(status) {
+      return status === "Entregue" || status === "Pagamento Recusado";
     }
 
     function renderAdminTabContent() {
       const container = document.getElementById("admin-tab-content");
       if (!container) return;
 
-      // TAB 1: ORDERS & RECEIPTS (WITH CLEANUP & ARCHIVING)
+      // TAB 1: ORDERS, CLEANUP & RECEIPTS
       if (state.adminActiveTab === "orders") {
-        const statuses = [
-          "Em Aberto",
-          "Aguardando Conferência",
-          "Pagamento Confirmado",
-          "Em Produção",
-          "Enviado",
-          "Entregue",
-          "Pagamento Recusado",
-          "Arquivados"
+        const activeOrders = state.orders.filter((o) => !o.archived);
+        const archivedOrders = state.orders.filter((o) => Boolean(o.archived));
+        const completedOpenCount = activeOrders.filter((o) => isOrderCompletedStatus(o.status)).length;
+
+        const filterViews = [
+          { id: "Em Aberto", label: `Em Aberto (${activeOrders.length})` },
+          { id: "Aguardando Conferência", label: `Aguardando (${activeOrders.filter((o) => o.status === "Aguardando Conferência").length})` },
+          { id: "Pagamento Confirmado", label: `Confirmados (${activeOrders.filter((o) => o.status === "Pagamento Confirmado").length})` },
+          { id: "Em Produção", label: `Produção (${activeOrders.filter((o) => o.status === "Em Produção").length})` },
+          { id: "Enviado", label: `Enviados (${activeOrders.filter((o) => o.status === "Enviado").length})` },
+          { id: "Entregue", label: `Entregues (${activeOrders.filter((o) => o.status === "Entregue").length})` },
+          { id: "Pagamento Recusado", label: `Recusados (${activeOrders.filter((o) => o.status === "Pagamento Recusado").length})` },
+          { id: "Arquivados", label: `🗄️ Arquivados (${archivedOrders.length})` }
         ];
 
-        const archivableCount = state.orders.filter((o) => !o.archived && isOrderFinalized(o)).length;
-        const archivedCount = state.orders.filter((o) => Boolean(o.archived)).length;
+        const isPurgeConfirming = adminPendingConfirmAction === "purge-archived";
 
         container.innerHTML = `
-          <div class="space-y-5">
-            <!-- Barra superior: Busca e Ações de Limpeza -->
+          <div class="space-y-4">
+            <!-- Top Row: Search Bar + Cleanup Actions -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="relative w-full sm:w-80">
-                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71717A] pointer-events-none">🔍</span>
-                <input
-                  type="text"
-                  value="${escapeAttr(state.adminOrderSearch)}"
-                  oninput="handleAdminOrderSearchInput(this.value)"
-                  placeholder="Buscar por código ou cliente..."
-                  class="w-full bg-[#121217] text-white placeholder-[#71717A] border border-[#262630] rounded-xl pl-9 pr-3.5 py-2.5 text-xs outline-none focus:border-brand-primary"
-                />
-              </div>
+              <input
+                type="text"
+                value="${escapeAttr(state.adminOrderSearch)}"
+                oninput="handleAdminOrderSearchInput(this.value)"
+                placeholder="🔍 Buscar por código (NX-...) ou nome do cliente..."
+                class="w-full sm:w-80 bg-[#121217] text-white placeholder-[#71717A] border border-[#262630] rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-brand-primary"
+              />
 
               <div class="flex flex-wrap items-center gap-2">
                 ${
-                  archivableCount > 0 && state.adminOrderFilter !== "Arquivados"
-                    ? `<button type="button" onclick="adminArchiveAllCompleted()" class="px-3.5 py-2.5 rounded-xl bg-[#18181F] hover:border-brand-primary border border-[#262630] text-xs font-extrabold text-[#E4E4E7] transition-all">
-                        🧹 Limpar Finalizados (${archivableCount})
+                  completedOpenCount > 0 && state.adminOrderFilter !== "Arquivados"
+                    ? `<button type="button" onclick="adminArchiveAllCompleted()" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-extrabold transition-all">
+                        🧹 Limpar Finalizados (${completedOpenCount})
                       </button>`
                     : ""
                 }
                 ${
-                  state.adminOrderFilter === "Arquivados" && archivedCount > 0
-                    ? `<button type="button" onclick="adminPurgeArchivedOrders()" class="px-3.5 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/30 text-xs font-extrabold text-rose-400 transition-all">
-                        ${state.adminConfirmPurgeArchived ? "⚠️ Confirmar Exclusão Definitiva" : `🗑️ Esvaziar Arquivados (${archivedCount})`}
+                  state.adminOrderFilter === "Arquivados" && archivedOrders.length > 0
+                    ? `<button type="button" onclick="adminPurgeArchivedOrders()" class="px-3.5 py-2 rounded-xl ${
+                        isPurgeConfirming
+                          ? "bg-rose-600 text-white"
+                          : "bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400"
+                      } text-xs font-extrabold transition-all">
+                        ${isPurgeConfirming ? "⚠️ Clique novamente para excluir todos" : `🗑️ Esvaziar Arquivados (${archivedOrders.length})`}
                       </button>`
                     : ""
                 }
               </div>
             </div>
 
-            <!-- Filtros de Status (com quebra de linha para exibir todos os botões sem cortes) -->
+            <!-- Second Row: Wrapped Status Filter Buttons -->
             <div class="flex flex-wrap items-center gap-2">
-              ${statuses
-                .map((st) => {
-                  let count = 0;
-                  if (st === "Em Aberto") {
-                    count = state.orders.filter((o) => !o.archived).length;
-                  } else if (st === "Arquivados") {
-                    count = archivedCount;
-                  } else {
-                    count = state.orders.filter((o) => !o.archived && o.status === st).length;
-                  }
-                  const active = state.adminOrderFilter === st;
-                  return `<button type="button" onclick="setAdminOrderFilter('${escapeAttr(st)}')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
+              ${filterViews
+                .map((fv) => {
+                  const active = state.adminOrderFilter === fv.id;
+                  return `<button type="button" onclick="setAdminOrderFilter('${escapeAttr(fv.id)}')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
                     active
                       ? "bg-brand-primary text-white"
-                      : "bg-[#121217] text-[#A1A1AA] border border-[#262630] hover:text-white"
-                  }">${escapeHTML(st)} (${count})</button>`;
+                      : "bg-[#121217] text-[#A1A1AA] hover:text-white border border-[#262630]"
+                  }">${escapeHTML(fv.label)}</button>`;
                 })
                 .join("")}
             </div>
 
-            <div id="admin-orders-list" class="space-y-4"></div>
+            <div id="admin-orders-list" class="space-y-4 pt-1"></div>
           </div>
         `;
         renderAdminOrdersListOnly();
@@ -3924,7 +3957,7 @@
                 <div id="admin-gal-draft-thumbs" class="flex flex-wrap gap-2 mt-2"></div>
               </div>
               <div class="flex gap-2">
-                <button type="submit" class="flex-1 py-3 rounded-xl bg-brand-primary text-white text-xs font-extrabold">Salvar na Galeria</button>
+                <button type="submit" class="flex-1 py-3 rounded-xl bg-brand-primary hover:bg-brand-primaryHover text-white text-xs font-extrabold">Salvar na Galeria</button>
                 ${
                   editing
                     ? `<button type="button" onclick="adminCancelEditGallery()" class="px-4 py-3 rounded-xl bg-[#18181F] border border-[#262630] text-xs font-bold">Cancelar</button>`
@@ -4020,7 +4053,7 @@
                 <input type="file" id="prod-form-file" accept="image/jpeg,image/png,image/webp" class="w-full text-xs text-[#A1A1AA]" />
               </div>
               <div class="flex gap-2">
-                <button type="submit" class="flex-1 py-3 rounded-xl bg-brand-primary text-white text-xs font-extrabold">Salvar Produto</button>
+                <button type="submit" class="flex-1 py-3 rounded-xl bg-brand-primary hover:bg-brand-primaryHover text-white text-xs font-extrabold">Salvar Produto</button>
                 ${
                   editing
                     ? `<button type="button" onclick="adminEditingProductId = null; renderAdminTabContent()" class="px-4 py-3 rounded-xl bg-[#18181F] border border-[#262630] text-xs font-bold">Cancelar</button>`
@@ -4089,7 +4122,7 @@
               <label class="block text-xs font-bold text-[#E4E4E7] mb-1">Subtítulo (Hero)</label>
               <textarea id="cms-hero-sub" rows="2" class="w-full bg-[#18181F] text-white border border-[#262630] rounded-xl px-3.5 py-2 text-xs">${escapeHTML(s.heroSubtitle)}</textarea>
             </div>
-            <button type="submit" class="px-6 py-3 rounded-2xl bg-brand-primary text-white text-xs font-extrabold">
+            <button type="submit" class="px-6 py-3 rounded-2xl bg-brand-primary hover:bg-brand-primaryHover text-white text-xs font-extrabold">
               Salvar Textos &amp; Identidade
             </button>
           </form>
@@ -4175,7 +4208,7 @@
                   <input type="url" id="pay-pin" value="${escapeAttr(s.pinterestUrl)}" class="w-full bg-[#18181F] text-white border border-[#262630] rounded-xl px-3 py-2 text-xs" />
                 </div>
               </div>
-              <button type="submit" class="px-6 py-3 rounded-2xl bg-brand-primary text-white text-xs font-extrabold">Salvar Configurações</button>
+              <button type="submit" class="px-6 py-3 rounded-2xl bg-brand-primary hover:bg-brand-primaryHover text-white text-xs font-extrabold">Salvar Configurações</button>
             </form>
 
             <div class="lg:col-span-5 bg-[#121217] rounded-3xl p-6 border border-[#262630] space-y-4">
@@ -4213,10 +4246,10 @@
           <div class="space-y-6">
             <div class="bg-[#121217] rounded-3xl p-6 border border-[#262630] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h3 class="text-base font-extrabold text-white">Script SQL Completo do Supabase (RLS + 2FA AAL2 + Avaliações)</h3>
-                <p class="text-xs text-[#A1A1AA] mt-1">Execute este script no SQL Editor do Supabase para ativar todas as tabelas, políticas de segurança e funções RPC.</p>
+                <h3 class="text-base font-extrabold text-white">Script SQL Idempotente do Supabase (RLS + 2FA AAL2 + Avaliações)</h3>
+                <p class="text-xs text-[#A1A1AA] mt-1">Pode ser executado a qualquer momento no SQL Editor do Supabase sem erros de duplicidade.</p>
               </div>
-              <button type="button" onclick="copySupabaseSqlScript()" class="px-5 py-3 rounded-2xl bg-brand-primary text-white text-xs font-extrabold shrink-0">
+              <button type="button" onclick="copySupabaseSqlScript()" class="px-5 py-3 rounded-2xl bg-brand-primary hover:bg-brand-primaryHover text-white text-xs font-extrabold shrink-0">
                 📋 Copiar SQL Supabase
               </button>
             </div>
@@ -4265,11 +4298,10 @@
       }
     }
 
-    // Admin Orders Helpers
+    // Admin Orders Helpers & Cleanup Actions
     function setAdminOrderFilter(st) {
       state.adminOrderFilter = st;
-      state.adminConfirmDeleteId = "";
-      state.adminConfirmPurgeArchived = false;
+      adminPendingConfirmAction = null;
       renderAdminTabContent();
     }
 
@@ -4278,34 +4310,130 @@
       renderAdminOrdersListOnly();
     }
 
+    async function adminArchiveOrder(orderId) {
+      try {
+        assertValidAdminSession();
+        const order = state.orders.find((o) => o.id === orderId);
+        if (!order) return;
+        order.archived = true;
+        order.archivedAt = new Date().toISOString();
+        await cloudSetDoc("orders", order.id, order);
+        await recordAdminAudit("ORDER_ARCHIVE", `Pedido ${orderId} arquivado.`);
+        renderAdminRoute();
+        showToast(`Pedido ${orderId} movido para Arquivados.`, "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao arquivar pedido.", "error");
+      }
+    }
+
+    async function adminRestoreOrder(orderId) {
+      try {
+        assertValidAdminSession();
+        const order = state.orders.find((o) => o.id === orderId);
+        if (!order) return;
+        order.archived = false;
+        delete order.archivedAt;
+        await cloudSetDoc("orders", order.id, order);
+        await recordAdminAudit("ORDER_RESTORE", `Pedido ${orderId} restaurado para fila ativa.`);
+        renderAdminRoute();
+        showToast(`Pedido ${orderId} restaurado para Em Aberto.`, "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao restaurar pedido.", "error");
+      }
+    }
+
+    async function adminArchiveAllCompleted() {
+      try {
+        assertValidAdminSession();
+        const targets = state.orders.filter((o) => !o.archived && isOrderCompletedStatus(o.status));
+        if (targets.length === 0) return;
+        for (const o of targets) {
+          o.archived = true;
+          o.archivedAt = new Date().toISOString();
+          await cloudSetDoc("orders", o.id, o);
+        }
+        await recordAdminAudit("ORDERS_BULK_ARCHIVE", `${targets.length} pedido(s) finalizado(s) arquivado(s).`);
+        renderAdminRoute();
+        showToast(`${targets.length} pedido(s) movido(s) para Arquivados!`, "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao limpar pedidos finalizados.", "error");
+      }
+    }
+
+    async function adminDeleteOrder(orderId) {
+      const confirmKey = `delete-order-${orderId}`;
+      if (adminPendingConfirmAction !== confirmKey) {
+        adminPendingConfirmAction = confirmKey;
+        renderAdminOrdersListOnly();
+        showToast("Clique novamente no botão vermelho para excluir permanentemente.", "info");
+        return;
+      }
+
+      try {
+        assertValidAdminSession();
+        adminPendingConfirmAction = null;
+        await cloudDeleteDoc("orders", orderId);
+        state.orders = state.orders.filter((o) => o.id !== orderId);
+        await recordAdminAudit("ORDER_PERMANENT_DELETE", `Pedido ${orderId} excluído permanentemente.`);
+        renderAdminRoute();
+        showToast(`Pedido ${orderId} excluído permanentemente.`, "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao excluir pedido.", "error");
+      }
+    }
+
+    async function adminPurgeArchivedOrders() {
+      if (adminPendingConfirmAction !== "purge-archived") {
+        adminPendingConfirmAction = "purge-archived";
+        renderAdminTabContent();
+        showToast("Clique novamente em 'Esvaziar Arquivados' para confirmar.", "info");
+        return;
+      }
+
+      try {
+        assertValidAdminSession();
+        adminPendingConfirmAction = null;
+        const archived = state.orders.filter((o) => Boolean(o.archived));
+        for (const o of archived) {
+          await cloudDeleteDoc("orders", o.id);
+        }
+        state.orders = state.orders.filter((o) => !o.archived);
+        await recordAdminAudit("ORDERS_PURGE_ARCHIVED", `${archived.length} pedido(s) arquivado(s) excluído(s).`);
+        renderAdminRoute();
+        showToast(`${archived.length} pedido(s) arquivado(s) excluído(s).`, "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao esvaziar arquivados.", "error");
+      }
+    }
+
     function renderAdminOrdersListOnly() {
       const listEl = document.getElementById("admin-orders-list");
       if (!listEl) return;
 
-      let orders = [...state.orders];
+      let filtered = [...state.orders];
       if (state.adminOrderFilter === "Arquivados") {
-        orders = orders.filter((o) => Boolean(o.archived));
+        filtered = filtered.filter((o) => Boolean(o.archived));
       } else if (state.adminOrderFilter === "Em Aberto") {
-        orders = orders.filter((o) => !o.archived);
+        filtered = filtered.filter((o) => !o.archived);
       } else {
-        orders = orders.filter((o) => !o.archived && o.status === state.adminOrderFilter);
+        filtered = filtered.filter((o) => !o.archived && o.status === state.adminOrderFilter);
       }
 
       if (state.adminOrderSearch.trim()) {
         const q = state.adminOrderSearch.trim().toLowerCase();
-        orders = orders.filter(
+        filtered = filtered.filter(
           (o) =>
             String(o.id || "").toLowerCase().includes(q) ||
             String(o.customer?.name || "").toLowerCase().includes(q)
         );
       }
 
-      if (orders.length === 0) {
-        listEl.innerHTML = `<div class="bg-[#121217] rounded-3xl p-8 border border-[#262630] text-center text-xs text-[#A1A1AA]">Nenhum pedido nesta visualização.</div>`;
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="bg-[#121217] rounded-3xl p-8 text-center border border-[#262630] text-xs text-[#A1A1AA]">Nenhum pedido nesta visualização.</div>`;
         return;
       }
 
-      const allStatuses = [
+      const statuses = [
         "Aguardando Conferência",
         "Pagamento Confirmado",
         "Em Produção",
@@ -4314,256 +4442,181 @@
         "Pagamento Recusado"
       ];
 
-      listEl.innerHTML = orders
-        .map(
-          (o) => `
-        <div class="bg-[#121217] rounded-3xl p-6 border border-[#262630] space-y-4">
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#262630] pb-4">
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-base font-extrabold text-white">${escapeHTML(o.id)}</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-brand-primary/20 text-brand-primary text-xs font-extrabold">${escapeHTML(o.status)}</span>
-                ${o.archived ? `<span class="px-2 py-0.5 rounded-full bg-[#27272A] text-[#A1A1AA] text-[10px] font-bold">Arquivado</span>` : ""}
-                <span class="text-xs text-[#71717A]">• ${escapeHTML(o.date)}</span>
-              </div>
-              <p class="text-xs text-[#E4E4E7] mt-1">
-                Cliente: <strong>${escapeHTML(o.customer?.name)}</strong> (${escapeHTML(o.customer?.whatsapp)}) • Pagador Pix: <strong>${escapeHTML(o.payment?.payerName || "-")}</strong>
-              </p>
-              <p class="text-xs text-[#A1A1AA]">
-                Entrega: ${escapeHTML(o.shipping?.street)}, ${escapeHTML(o.shipping?.number)} - ${escapeHTML(o.shipping?.city)}/${escapeHTML(o.shipping?.uf)} (CEP ${escapeHTML(o.shipping?.cep)})
-              </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              ${
-                o.status === "Aguardando Conferência"
-                  ? `<button type="button" onclick="adminUpdateOrderStatus('${escapeAttr(o.id)}', 'Pagamento Confirmado')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">✓ Aprovar Pagamento</button>
-                     <button type="button" onclick="adminUpdateOrderStatus('${escapeAttr(o.id)}', 'Pagamento Recusado')" class="px-3.5 py-2 rounded-xl bg-rose-500/20 text-rose-400 text-xs font-extrabold">✕ Recusar</button>`
-                  : o.status === "Pagamento Confirmado"
-                  ? `<button type="button" onclick="adminUpdateOrderStatus('${escapeAttr(o.id)}', 'Em Produção')" class="px-3.5 py-2 rounded-xl bg-brand-primary hover:bg-brand-primaryHover text-white text-xs font-extrabold">🎨 Iniciar Produção</button>`
-                  : ""
-              }
-
-              <select onchange="adminUpdateOrderStatus('${escapeAttr(o.id)}', this.value)" class="bg-[#18181F] text-white border border-[#262630] rounded-xl px-3 py-2 text-xs font-bold">
-                ${allStatuses
-                  .map((st) => `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`)
-                  .join("")}
-              </select>
-
-              ${
-                o.archived
-                  ? `<button type="button" onclick="adminRestoreOrder('${escapeAttr(o.id)}')" class="px-3 py-2 rounded-xl bg-[#18181F] hover:border-brand-primary border border-[#262630] text-xs font-bold text-[#E4E4E7]">↩️ Restaurar</button>`
-                  : isOrderFinalized(o)
-                  ? `<button type="button" onclick="adminArchiveOrder('${escapeAttr(o.id)}')" class="px-3 py-2 rounded-xl bg-[#18181F] hover:border-brand-primary border border-[#262630] text-xs font-bold text-[#E4E4E7]">🗄️ Arquivar</button>`
-                  : ""
-              }
-
-              <button type="button" onclick="adminDeleteOrder('${escapeAttr(o.id)}')" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-extrabold text-rose-400" title="Excluir pedido permanentemente">
-                ${state.adminConfirmDeleteId === o.id ? "⚠️ Confirmar Exclusão?" : "🗑️"}
-              </button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="bg-[#18181F] rounded-2xl p-4 border border-[#262630] space-y-2">
-              <span class="text-xs font-extrabold text-white block">Itens &amp; Fotos do Pedido (${formatBRL(o.total)})</span>
-              ${(o.items || [])
-                .map(
-                  (it, idx) => `
-                <div class="border-t border-[#262630] pt-2 text-xs space-y-2">
-                  <p class="font-bold text-[#F4F4F5]">${escapeHTML(it.productName)} (${escapeHTML(it.kitLabel)} • ${escapeHTML(it.finish)})</p>
-                  ${
-                    it.whatsappLater
-                      ? `<span class="text-[11px] text-amber-400 font-bold">📲 Cliente optou por enviar fotos via WhatsApp</span>`
-                      : `<div class="flex flex-wrap gap-2">
-                          ${(it.slots || [])
-                            .filter((s) => s.photoUrl)
-                            .map(
-                              (s, sIdx) => `
-                            <div class="bg-[#121217] p-1.5 rounded-xl border border-[#262630] text-center space-y-1">
-                              <img data-cloud-src="${escapeAttr(s.photoUrl)}" src="${escapeAttr(sanitizeUrl(s.photoUrl, ""))}" alt="Foto ${sIdx + 1}" class="w-16 h-16 rounded-lg object-cover mx-auto" />
-                              <button type="button" onclick="adminDownloadSinglePhoto('${escapeAttr(s.photoUrl)}', '${escapeAttr(o.id)}-item${idx + 1}-foto${sIdx + 1}')" class="text-[10px] font-extrabold text-brand-primary hover:underline block mx-auto">⬇ Baixar</button>
-                            </div>
-                          `
-                            )
-                            .join("")}
-                        </div>`
-                  }
+      listEl.innerHTML = filtered
+        .map((o) => {
+          const allPhotos = (o.items || []).flatMap((it) => (it.slots || []).filter((s) => s.photoUrl));
+          const isDelConfirm = adminPendingConfirmAction === `delete-order-${o.id}`;
+          return `
+            <div class="bg-[#121217] rounded-3xl p-5 sm:p-6 border border-[#262630] space-y-4">
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#262630] pb-4">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-extrabold text-white">${escapeHTML(o.id)}</span>
+                    <span class="text-xs text-[#A1A1AA]">• ${escapeHTML(o.date)}</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-brand-primary/20 text-brand-primary text-[11px] font-extrabold">${escapeHTML(o.status)}</span>
+                    ${o.archived ? `<span class="px-2.5 py-0.5 rounded-full bg-zinc-700/60 text-zinc-300 text-[11px] font-bold">🗄️ Arquivado</span>` : ""}
+                  </div>
+                  <p class="text-xs text-[#E4E4E7] mt-1">
+                    Cliente: <strong>${escapeHTML(o.customer?.name)}</strong> (${escapeHTML(o.customer?.whatsapp)}) •
+                    Pagador Pix: <strong>${escapeHTML(o.payment?.payerName || "-")}</strong> •
+                    Total: <strong class="text-emerald-400">${formatBRL(o.total)}</strong>
+                  </p>
+                  <p class="text-[11px] text-[#A1A1AA] mt-0.5">
+                    Entrega: ${escapeHTML(o.shipping?.street)}, ${escapeHTML(o.shipping?.number)} - ${escapeHTML(o.shipping?.city)}/${escapeHTML(o.shipping?.uf)} (CEP ${escapeHTML(o.shipping?.cep)})
+                  </p>
                 </div>
-              `
-                )
-                .join("")}
-            </div>
 
-            <div class="bg-[#18181F] rounded-2xl p-4 border border-[#262630] space-y-3">
-              <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="adminDownloadReceipt('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-brand-primary/20 text-brand-primary text-xs font-extrabold">
-                  📄 Baixar Comprovante Pix
-                </button>
-                <button type="button" onclick="adminDownloadOrderZip('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-brand-primary hover:bg-brand-primaryHover text-white text-xs font-extrabold">
-                  📦 Baixar Todas Fotos (.ZIP)
-                </button>
-                <button type="button" onclick="adminPromoteOrderToGallery('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-[#121217] border border-[#262630] text-[#E4E4E7] text-xs font-extrabold">
-                  🖼️ Enviar para Galeria
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select onchange="adminUpdateOrderStatus('${escapeAttr(o.id)}', this.value)" class="bg-[#18181F] text-white border border-[#262630] rounded-xl px-3 py-2 text-xs font-bold">
+                    ${statuses
+                      .map((st) => `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`)
+                      .join("")}
+                  </select>
+                  <button type="button" onclick="adminDownloadReceipt('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
+                    🧾 Comprovante
+                  </button>
+                  <button type="button" onclick="adminDownloadOrderZip('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-brand-primary hover:bg-brand-primaryHover text-white text-xs font-extrabold">
+                    🗜️ Baixar ZIP (${allPhotos.length})
+                  </button>
+                  <button type="button" onclick="adminPromoteOrderToGallery('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-[#18181F] border border-[#262630] text-xs font-extrabold text-brand-primary">
+                    🖼️ Galeria
+                  </button>
+                  ${
+                    o.archived
+                      ? `<button type="button" onclick="adminRestoreOrder('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-sky-500/20 border border-sky-500/30 text-sky-300 text-xs font-extrabold">
+                          ↩️ Restaurar
+                        </button>`
+                      : `<button type="button" onclick="adminArchiveOrder('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-[#18181F] hover:bg-[#27272A] border border-[#262630] text-[#E4E4E7] text-xs font-extrabold">
+                          🗄️ Arquivar
+                        </button>`
+                  }
+                  <button type="button" onclick="adminDeleteOrder('${escapeAttr(o.id)}')" class="px-3 py-2 rounded-xl ${
+                    isDelConfirm
+                      ? "bg-rose-600 text-white"
+                      : "bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400"
+                  } text-xs font-extrabold">
+                    ${isDelConfirm ? "Confirmar" : "🗑️"}
+                  </button>
+                </div>
               </div>
 
-              <div class="flex gap-2">
-                <input type="text" id="track-input-${escapeAttr(o.id)}" value="${escapeAttr(o.trackingCode === "Aguardando postagem" ? "" : o.trackingCode || "")}" placeholder="Código de rastreio Correios/Transp." class="flex-1 bg-[#121217] text-white border border-[#262630] rounded-xl px-3 py-2 text-xs" />
-                <button type="button" onclick="adminSaveTrackingCode('${escapeAttr(o.id)}')" class="px-3.5 py-2 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] text-xs font-extrabold text-white">Salvar</button>
+              <!-- Items & Customer Photos -->
+              <div class="space-y-2.5">
+                ${(o.items || [])
+                  .map(
+                    (it, itIdx) => `
+                  <div class="bg-[#18181F] rounded-2xl p-3.5 border border-[#262630] space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                      <strong class="text-white">${escapeHTML(it.productName)} — ${escapeHTML(it.kitLabel)} (${escapeHTML(it.finish)})</strong>
+                      <span class="text-[#A1A1AA]">${it.whatsappLater ? "📲 Fotos via WhatsApp" : `${(it.slots || []).filter((s) => s.photoUrl).length} foto(s)`}</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      ${(it.slots || [])
+                        .map((sl, slIdx) =>
+                          sl.photoUrl
+                            ? `<div class="relative group w-16 h-16 rounded-xl overflow-hidden border border-[#262630]">
+                                <img data-cloud-src="${escapeAttr(sl.photoUrl)}" src="${escapeAttr(sl.photoUrl)}" alt="Foto cliente" class="w-full h-full object-cover" />
+                                <button type="button" onclick="adminDownloadSinglePhoto('${escapeAttr(o.id)}', ${itIdx}, ${slIdx})" class="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 text-[10px] font-extrabold text-white flex items-center justify-center transition-opacity">
+                                  ⬇ Baixar
+                                </button>
+                              </div>`
+                            : ""
+                        )
+                        .join("")}
+                    </div>
+                  </div>
+                `
+                  )
+                  .join("")}
               </div>
 
-              <button type="button" onclick="adminNotifyCustomerWhatsApp('${escapeAttr(o.id)}')" class="w-full py-2.5 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-400 text-xs font-extrabold">
-                💬 Notificar Cliente no WhatsApp
-              </button>
+              <!-- Tracking Code & WhatsApp Notification -->
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
+                <input type="text" id="track-input-${escapeAttr(o.id)}" value="${escapeAttr(o.trackingCode || "")}" placeholder="Código de rastreio Correios/Transportadora" class="flex-1 bg-[#18181F] text-white border border-[#262630] rounded-xl px-3.5 py-2 text-xs" />
+                <button type="button" onclick="adminSaveTrackingCode('${escapeAttr(o.id)}')" class="px-4 py-2 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] text-xs font-extrabold text-white">Salvar Rastreio</button>
+                <button type="button" onclick="adminNotifyCustomerWhatsApp('${escapeAttr(o.id)}')" class="px-4 py-2 rounded-xl bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold">💬 Avisar no WhatsApp</button>
+              </div>
             </div>
-          </div>
-        </div>
-      `
-        )
+          `;
+        })
         .join("");
 
       hydrateCloudImages(listEl);
     }
 
-    async function adminArchiveOrder(orderId) {
-      assertValidAdminSession();
-      const order = state.orders.find((o) => o.id === orderId);
-      if (!order) return;
-      order.archived = true;
-      await cloudSetDoc("orders", orderId, order, "upsert");
-      await recordAdminAudit("ORDER_ARCHIVED", `Pedido ${orderId} arquivado.`);
-      renderAdminRoute();
-      showToast(`Pedido ${orderId} movido para Arquivados.`, "success");
-    }
-
-    async function adminRestoreOrder(orderId) {
-      assertValidAdminSession();
-      const order = state.orders.find((o) => o.id === orderId);
-      if (!order) return;
-      order.archived = false;
-      await cloudSetDoc("orders", orderId, order, "upsert");
-      await recordAdminAudit("ORDER_RESTORED", `Pedido ${orderId} restaurado.`);
-      renderAdminRoute();
-      showToast(`Pedido ${orderId} restaurado para Em Aberto.`, "success");
-    }
-
-    async function adminArchiveAllCompleted() {
-      assertValidAdminSession();
-      const targets = state.orders.filter((o) => !o.archived && isOrderFinalized(o));
-      if (targets.length === 0) return;
-      for (const o of targets) {
-        o.archived = true;
-        await cloudSetDoc("orders", o.id, o, "upsert");
-      }
-      await recordAdminAudit("ORDERS_BULK_ARCHIVED", `${targets.length} pedido(s) finalizado(s) arquivados.`);
-      renderAdminRoute();
-      showToast(`${targets.length} pedido(s) finalizado(s) arquivados!`, "success");
-    }
-
-    async function adminDeleteOrder(orderId) {
-      assertValidAdminSession();
-      if (state.adminConfirmDeleteId !== orderId) {
-        state.adminConfirmDeleteId = orderId;
-        renderAdminOrdersListOnly();
-        return;
-      }
-      state.adminConfirmDeleteId = "";
-      await cloudDeleteDoc("orders", orderId);
-      state.orders = state.orders.filter((o) => o.id !== orderId);
-      await recordAdminAudit("ORDER_DELETED", `Pedido ${orderId} excluído permanentemente.`);
-      renderAdminRoute();
-      showToast(`Pedido ${orderId} excluído.`, "success");
-    }
-
-    async function adminPurgeArchivedOrders() {
-      assertValidAdminSession();
-      if (!state.adminConfirmPurgeArchived) {
-        state.adminConfirmPurgeArchived = true;
-        renderAdminTabContent();
-        return;
-      }
-      state.adminConfirmPurgeArchived = false;
-      const archived = state.orders.filter((o) => Boolean(o.archived));
-      for (const o of archived) {
-        await cloudDeleteDoc("orders", o.id);
-      }
-      state.orders = state.orders.filter((o) => !o.archived);
-      await recordAdminAudit("ARCHIVED_ORDERS_PURGED", `${archived.length} pedido(s) arquivado(s) excluídos.`);
-      renderAdminRoute();
-      showToast("Todos os pedidos arquivados foram excluídos.", "success");
-    }
-
     async function adminUpdateOrderStatus(orderId, newStatus) {
-      assertValidAdminSession();
-      const order = state.orders.find((o) => o.id === orderId);
-      if (!order) return;
-      order.status = newStatus;
-      await cloudSetDoc("orders", orderId, order, "upsert");
-      await recordAdminAudit("ORDER_STATUS_UPDATED", `Pedido ${orderId} -> ${newStatus}`);
-      renderAdminRoute();
-      showToast(`Status do pedido ${orderId} atualizado para "${newStatus}".`, "success");
+      try {
+        assertValidAdminSession();
+        const order = state.orders.find((o) => o.id === orderId);
+        if (!order) return;
+        order.status = newStatus;
+        await cloudSetDoc("orders", order.id, order);
+        await recordAdminAudit("ORDER_STATUS_CHANGE", `Pedido ${orderId} -> ${newStatus}`);
+        renderAdminRoute();
+        showToast("Status atualizado!", "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao atualizar status.", "error");
+      }
     }
 
     async function adminSaveTrackingCode(orderId) {
-      assertValidAdminSession();
-      const order = state.orders.find((o) => o.id === orderId);
-      const val = document.getElementById(`track-input-${orderId}`)?.value?.trim();
-      if (!order || !val) return;
-      order.trackingCode = val;
-      if (order.status === "Em Produção" || order.status === "Pagamento Confirmado") {
-        order.status = "Enviado";
+      try {
+        assertValidAdminSession();
+        const order = state.orders.find((o) => o.id === orderId);
+        if (!order) return;
+        const val = document.getElementById(`track-input-${orderId}`)?.value.trim() || "";
+        order.trackingCode = val;
+        await cloudSetDoc("orders", order.id, order);
+        await recordAdminAudit("ORDER_TRACKING_UPDATE", `Rastreio ${orderId}: ${val}`);
+        showToast("Código de rastreio salvo!", "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao salvar rastreio.", "error");
       }
-      await cloudSetDoc("orders", orderId, order, "upsert");
-      await recordAdminAudit("ORDER_TRACKING_SAVED", `Rastreio ${val} salvo no pedido ${orderId}`);
-      renderAdminRoute();
-      showToast("Código de rastreio salvo!", "success");
     }
 
     function adminNotifyCustomerWhatsApp(orderId) {
       const order = state.orders.find((o) => o.id === orderId);
       if (!order) return;
       const phone = String(order.customer?.whatsapp || "").replace(/\D/g, "");
-      const cleanPhone = phone.startsWith("55") ? phone : `55${phone}`;
-      const msg = `Olá, ${order.customer?.name || ""}! Aqui é da ${state.settings.storeName}.\nSeu pedido *${order.id}* está com status: *${order.status}*.\nRastreio: *${order.trackingCode || "Aguardando postagem"}*.`;
-      window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+      const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
+      const msg = `Olá, ${order.customer?.name}! ✨ Atualização do seu pedido *${order.id}* na *${state.settings.storeName}*:\n• Status: *${order.status}*\n• Rastreio: *${order.trackingCode || "Aguardando postagem"}*`;
+      window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
     }
 
     async function adminDownloadReceipt(orderId) {
-      assertValidAdminSession();
       const order = state.orders.find((o) => o.id === orderId);
       if (!order?.payment?.receiptUrl) {
-        showToast("Comprovante não encontrado.", "error");
+        showToast("Comprovante não disponível.", "error");
         return;
       }
       const resolved = await resolveCloudMediaUrl(order.payment.receiptUrl);
-      if (!resolved) return;
       const a = document.createElement("a");
       a.href = resolved;
-      a.download = `comprovante-${order.id}`;
       a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.download = `comprovante-${order.id}`;
       a.click();
     }
 
-    async function adminDownloadSinglePhoto(rawUrl, filename) {
-      assertValidAdminSession();
-      const resolved = await resolveCloudMediaUrl(rawUrl);
-      if (!resolved) return;
+    async function adminDownloadSinglePhoto(orderId, itemIdx, slotIdx) {
+      const order = state.orders.find((o) => o.id === orderId);
+      const slot = order?.items?.[itemIdx]?.slots?.[slotIdx];
+      if (!slot?.photoUrl) return;
+      const resolved = await resolveCloudMediaUrl(slot.photoUrl);
       const res = await fetch(resolved);
       const blob = await res.blob();
-      const ext = blob.type.includes("png") ? "png" : "jpg";
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${filename}.${ext}`;
+      a.download = `${order.id}-item${itemIdx + 1}-foto${slotIdx + 1}.jpg`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
 
     async function adminDownloadOrderZip(orderId) {
-      assertValidAdminSession();
       const order = state.orders.find((o) => o.id === orderId);
       if (!order || typeof window.JSZip !== "function") return;
+      showToast("Gerando arquivo ZIP com fotos originais...", "info");
       const zip = new window.JSZip();
       let count = 0;
 
@@ -4573,17 +4626,15 @@
           const slot = it.slots[s];
           if (!slot.photoUrl) continue;
           const resolved = await resolveCloudMediaUrl(slot.photoUrl);
-          if (!resolved) continue;
           const res = await fetch(resolved);
           const blob = await res.blob();
-          const ext = blob.type.includes("png") ? "png" : "jpg";
-          zip.file(`item-${i + 1}_foto-${s + 1}.${ext}`, blob);
           count++;
+          zip.file(`${order.id}_item${i + 1}_${it.finish}_foto${s + 1}.jpg`, blob);
         }
       }
 
       if (count === 0) {
-        showToast("Este pedido não possui fotos anexadas no sistema.", "error");
+        showToast("Este pedido não possui fotos anexadas.", "error");
         return;
       }
 
@@ -4591,45 +4642,45 @@
       const url = URL.createObjectURL(content);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${order.id}-fotos.zip`;
+      a.download = `fotos-${order.id}.zip`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     }
 
     async function adminPromoteOrderToGallery(orderId) {
-      assertValidAdminSession();
-      const order = state.orders.find((o) => o.id === orderId);
-      if (!order) return;
-      const photos = [];
-      for (const it of order.items || []) {
-        for (const sl of it.slots || []) {
-          if (sl.photoUrl) photos.push(sl.photoUrl);
-        }
+      try {
+        assertValidAdminSession();
+        const order = state.orders.find((o) => o.id === orderId);
+        if (!order) return;
+        const photos = (order.items || [])
+          .flatMap((it) => (it.slots || []).map((s) => s.photoUrl))
+          .filter(Boolean);
+        const firstItem = order.items?.[0] || {};
+        const galItem = {
+          id: `gal-${Date.now()}-${generateRandomCode(4)}`,
+          title: `${firstItem.productName || "Pedido Personalizado"} (${order.id})`,
+          category: firstItem.category === "Broches" ? "Broches 5,8cm" : "Fotoímãs 5x5cm",
+          finish: firstItem.finish || "Brilhante",
+          caption: `Pedido personalizado produzido para ${order.customer?.name?.split(" ")[0] || "cliente"}.`,
+          photos,
+          active: true
+        };
+        await cloudSetDoc("gallery", galItem.id, galItem);
+        state.gallery.unshift(galItem);
+        renderHomeGalleryPreview();
+        await recordAdminAudit("GALLERY_PROMOTE_ORDER", `Pedido ${orderId} publicado na galeria.`);
+        showToast("Pedido adicionado à Galeria Pública!", "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao publicar na galeria.", "error");
       }
-      const firstItem = order.items?.[0];
-      const galItem = {
-        id: `gal-${Date.now()}`,
-        title: firstItem?.productName || `Pedido ${order.id}`,
-        category: firstItem?.category === "Broches" ? "Broches 5,8cm" : "Fotoímãs 5x5cm",
-        finish: firstItem?.finish || "Brilhante",
-        caption: `Pedido real produzido para ${order.shipping?.city || "cliente"} (${order.date}).`,
-        photos,
-        artworkType: "kit-imas",
-        active: true
-      };
-      await cloudSetDoc("gallery", galItem.id, galItem, "upsert");
-      state.gallery.unshift(galItem);
-      renderHomeGalleryPreview();
-      showToast("Pedido adicionado à galeria pública!", "success");
     }
 
-    // Admin Gallery Handlers
+    // Gallery CRUD
     async function adminHandleGalleryPhotosUpload(e) {
-      assertValidAdminSession();
       const files = Array.from(e.target.files || []);
-      for (const f of files) {
+      for (const file of files) {
         try {
-          const url = await uploadFileToCloud(f, "gallery");
+          const url = await uploadFileToCloud(file, "gallery");
           adminGalleryDraftPhotos.push(url);
         } catch (err) {
           showToast(err.message, "error");
@@ -4646,8 +4697,8 @@
         .map(
           (url, idx) => `
         <div class="relative w-14 h-14 rounded-xl overflow-hidden border border-[#262630]">
-          <img data-cloud-src="${escapeAttr(url)}" src="${escapeAttr(sanitizeUrl(url, ""))}" class="w-full h-full object-cover" />
-          <button type="button" onclick="adminRemoveGalleryDraftPhoto(${idx})" class="absolute top-0 right-0 bg-rose-600 text-white text-[10px] px-1">✕</button>
+          <img data-cloud-src="${escapeAttr(url)}" src="${escapeAttr(url)}" alt="Foto" class="w-full h-full object-cover" />
+          <button type="button" onclick="adminRemoveGalleryDraftPhoto(${idx})" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold">✕</button>
         </div>
       `
         )
@@ -4660,10 +4711,10 @@
       renderAdminGalleryDraftThumbs();
     }
 
-    function adminStartEditGallery(galId) {
-      const item = state.gallery.find((g) => g.id === galId);
+    function adminStartEditGallery(id) {
+      const item = state.gallery.find((g) => g.id === id);
       if (!item) return;
-      adminEditingGalleryId = galId;
+      adminEditingGalleryId = id;
       adminGalleryDraftPhotos = [...(item.photos || [])];
       renderAdminTabContent();
     }
@@ -4676,294 +4727,373 @@
 
     async function adminSaveGalleryItem(e) {
       e.preventDefault();
-      assertValidAdminSession();
-      const id = adminEditingGalleryId || `gal-${Date.now()}`;
-      const existing = state.gallery.find((g) => g.id === id);
-      const item = {
-        id,
-        title: document.getElementById("gal-form-title").value.trim(),
-        category: document.getElementById("gal-form-cat").value,
-        finish: document.getElementById("gal-form-finish").value.trim(),
-        caption: document.getElementById("gal-form-caption").value.trim(),
-        photos: [...adminGalleryDraftPhotos],
-        artworkType: existing?.artworkType || "kit-imas",
-        active: existing?.active !== false
-      };
-      await cloudSetDoc("gallery", id, item, "upsert");
-      const idx = state.gallery.findIndex((g) => g.id === id);
-      if (idx >= 0) state.gallery[idx] = item;
-      else state.gallery.unshift(item);
+      try {
+        assertValidAdminSession();
+        const id = adminEditingGalleryId || `gal-${Date.now()}-${generateRandomCode(4)}`;
+        const item = {
+          id,
+          title: document.getElementById("gal-form-title")?.value.trim() || "Trabalho NaxtGifts",
+          category: document.getElementById("gal-form-cat")?.value || "Fotoímãs 5x5cm",
+          finish: document.getElementById("gal-form-finish")?.value.trim() || "Brilhante",
+          caption: document.getElementById("gal-form-caption")?.value.trim() || "",
+          photos: [...adminGalleryDraftPhotos],
+          active: true
+        };
+        await cloudSetDoc("gallery", id, item);
+        const idx = state.gallery.findIndex((g) => g.id === id);
+        if (idx >= 0) state.gallery[idx] = item;
+        else state.gallery.unshift(item);
 
-      adminEditingGalleryId = null;
-      adminGalleryDraftPhotos = [];
-      renderHomeGalleryPreview();
-      renderAdminRoute();
-      showToast("Galeria atualizada!", "success");
+        adminEditingGalleryId = null;
+        adminGalleryDraftPhotos = [];
+        renderHomeGalleryPreview();
+        renderAdminRoute();
+        showToast("Galeria atualizada na nuvem!", "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao salvar galeria.", "error");
+      }
     }
 
-    async function adminToggleGalleryActive(galId) {
-      assertValidAdminSession();
-      const item = state.gallery.find((g) => g.id === galId);
-      if (!item) return;
-      item.active = item.active === false;
-      await cloudSetDoc("gallery", galId, item, "upsert");
-      renderHomeGalleryPreview();
-      renderAdminTabContent();
+    async function adminToggleGalleryActive(id) {
+      try {
+        assertValidAdminSession();
+        const item = state.gallery.find((g) => g.id === id);
+        if (!item) return;
+        item.active = item.active === false;
+        await cloudSetDoc("gallery", id, item);
+        renderHomeGalleryPreview();
+        renderAdminTabContent();
+      } catch (err) {
+        showToast(err.message || "Erro ao alterar visibilidade.", "error");
+      }
     }
 
-    async function adminDeleteGalleryItem(galId) {
-      assertValidAdminSession();
-      await cloudDeleteDoc("gallery", galId);
-      state.gallery = state.gallery.filter((g) => g.id !== galId);
-      renderHomeGalleryPreview();
-      renderAdminRoute();
+    async function adminDeleteGalleryItem(id) {
+      try {
+        assertValidAdminSession();
+        await cloudDeleteDoc("gallery", id);
+        state.gallery = state.gallery.filter((g) => g.id !== id);
+        renderHomeGalleryPreview();
+        renderAdminRoute();
+      } catch (err) {
+        showToast(err.message || "Erro ao excluir item.", "error");
+      }
     }
 
-    // Admin Public Reviews Handler
     async function adminDeletePublicReview(reviewId) {
-      assertValidAdminSession();
-      await cloudDeleteDoc("reviews", reviewId);
-      state.reviews = state.reviews.filter((r) => r.id !== reviewId);
-      await recordAdminAudit("PUBLIC_REVIEW_DELETED", `Avaliação ${reviewId} removida.`);
-      renderTestimonials();
-      renderAdminTabContent();
-      showToast("Avaliação removida.", "success");
+      try {
+        assertValidAdminSession();
+        await cloudDeleteDoc("reviews", reviewId);
+        state.reviews = state.reviews.filter((r) => r.id !== reviewId);
+        renderTestimonials();
+        renderAdminTabContent();
+        await recordAdminAudit("REVIEW_DELETE", `Avaliação ${reviewId} removida.`);
+        showToast("Avaliação removida.", "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao remover avaliação.", "error");
+      }
     }
 
-    // Admin Products Handlers
+    // Products CRUD
     async function adminSaveProduct(e) {
       e.preventDefault();
-      assertValidAdminSession();
-      const id = adminEditingProductId || `prod-${Date.now()}`;
-      const existing = state.products.find((p) => p.id === id);
-      let imageUrl = existing?.imageUrl || "";
+      try {
+        assertValidAdminSession();
+        const existing = adminEditingProductId
+          ? state.products.find((p) => p.id === adminEditingProductId)
+          : null;
+        const id = existing?.id || `prod-${Date.now()}-${generateRandomCode(4)}`;
 
-      const fileInput = document.getElementById("prod-form-file");
-      if (fileInput?.files?.[0]) {
-        imageUrl = await uploadFileToCloud(fileInput.files[0], "products");
+        const kitsRaw = String(document.getElementById("prod-form-kits")?.value || "Avulso (1 un):1:0");
+        const kitOptions = kitsRaw
+          .split(",")
+          .map((seg) => {
+            const [label, q, d] = seg.split(":").map((s) => s.trim());
+            return {
+              label: label || "Avulso (1 un)",
+              qty: Math.max(1, Number(q || 1)),
+              discountPct: Math.max(0, Number(d || 0))
+            };
+          })
+          .filter((k) => k.qty > 0);
+
+        let imageUrl = existing?.imageUrl || "";
+        const file = document.getElementById("prod-form-file")?.files?.[0];
+        if (file) {
+          imageUrl = await uploadFileToCloud(file, "products");
+        }
+
+        const cat = document.getElementById("prod-form-cat")?.value || "Fotoímãs";
+        const placement = document.getElementById("prod-form-placement")?.value || "avulso";
+
+        const product = {
+          id,
+          name: document.getElementById("prod-form-name")?.value.trim() || "Produto Personalizado",
+          category: cat,
+          homePlacement: placement,
+          tag: document.getElementById("prod-form-tag")?.value.trim() || "Personalizável",
+          basePrice: Math.max(0.1, Number(document.getElementById("prod-form-price")?.value || 6.9)),
+          stock: Math.max(0, Number(document.getElementById("prod-form-stock")?.value || 100)),
+          active: existing ? existing.active !== false : true,
+          artworkType: cat === "Broches" ? "broche-58" : placement === "kit" ? "kit-imas" : "magnet-5x5",
+          imageUrl,
+          description: document.getElementById("prod-form-desc")?.value.trim() || "",
+          finishes: ["Brilhante", "Fosco Sedoso"],
+          kitOptions: kitOptions.length > 0 ? kitOptions : [{ label: "Avulso (1 un)", qty: 1, discountPct: 0 }]
+        };
+
+        await cloudSetDoc("products", id, product);
+        const idx = state.products.findIndex((p) => p.id === id);
+        if (idx >= 0) state.products[idx] = product;
+        else state.products.unshift(product);
+
+        adminEditingProductId = null;
+        renderKitsTopSection();
+        renderProducts();
+        renderAdminRoute();
+        showToast("Produto salvo na nuvem!", "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao salvar produto.", "error");
       }
-
-      const rawKits = document.getElementById("prod-form-kits").value.split(",");
-      const kitOptions = rawKits
-        .map((chunk) => {
-          const [label, qtyStr, discStr] = chunk.split(":").map((s) => s.trim());
-          if (!label) return null;
-          return {
-            label,
-            qty: Math.max(1, parseInt(qtyStr || "1", 10) || 1),
-            discountPct: Math.max(0, parseFloat(discStr || "0") || 0)
-          };
-        })
-        .filter(Boolean);
-
-      const cat = document.getElementById("prod-form-cat").value;
-      const placement = document.getElementById("prod-form-placement").value;
-      const prodObj = {
-        id,
-        name: document.getElementById("prod-form-name").value.trim(),
-        category: cat,
-        homePlacement: placement,
-        tag: document.getElementById("prod-form-tag").value.trim(),
-        basePrice: parseFloat(document.getElementById("prod-form-price").value) || 6.9,
-        stock: parseInt(document.getElementById("prod-form-stock").value, 10) || 0,
-        active: existing?.active !== false,
-        artworkType: cat === "Broches" ? "broche-58" : placement === "kit" ? "kit-imas" : "magnet-5x5",
-        imageUrl,
-        description: document.getElementById("prod-form-desc").value.trim(),
-        finishes: ["Brilhante", "Fosco Sedoso"],
-        kitOptions: kitOptions.length > 0 ? kitOptions : [{ label: "Avulso (1 un)", qty: 1, discountPct: 0 }]
-      };
-
-      await cloudSetDoc("products", id, prodObj, "upsert");
-      const idx = state.products.findIndex((p) => p.id === id);
-      if (idx >= 0) state.products[idx] = prodObj;
-      else state.products.push(prodObj);
-
-      adminEditingProductId = null;
-      renderKitsTopSection();
-      renderProducts();
-      renderAdminRoute();
-      showToast("Produto salvo com sucesso!", "success");
     }
 
-    async function adminToggleProductActive(prodId) {
-      assertValidAdminSession();
-      const prod = state.products.find((p) => p.id === prodId);
-      if (!prod) return;
-      prod.active = prod.active === false;
-      await cloudSetDoc("products", prodId, prod, "upsert");
-      renderKitsTopSection();
-      renderProducts();
-      renderAdminTabContent();
+    async function adminToggleProductActive(id) {
+      try {
+        assertValidAdminSession();
+        const p = state.products.find((x) => x.id === id);
+        if (!p) return;
+        p.active = p.active === false;
+        await cloudSetDoc("products", id, p);
+        renderKitsTopSection();
+        renderProducts();
+        renderAdminTabContent();
+      } catch (err) {
+        showToast(err.message || "Erro ao alterar produto.", "error");
+      }
     }
 
-    async function adminDeleteProduct(prodId) {
-      assertValidAdminSession();
-      await cloudDeleteDoc("products", prodId);
-      state.products = state.products.filter((p) => p.id !== prodId);
-      renderKitsTopSection();
-      renderProducts();
-      renderAdminRoute();
+    async function adminDeleteProduct(id) {
+      try {
+        assertValidAdminSession();
+        await cloudDeleteDoc("products", id);
+        state.products = state.products.filter((p) => p.id !== id);
+        renderKitsTopSection();
+        renderProducts();
+        renderAdminRoute();
+      } catch (err) {
+        showToast(err.message || "Erro ao excluir produto.", "error");
+      }
     }
 
-    // Admin Brand & Payments Handlers
+    // CMS & Payments Settings
     async function adminSaveBrandCms(e) {
       e.preventDefault();
-      assertValidAdminSession();
-      state.settings.storeName = document.getElementById("cms-store-name").value.trim();
-      state.settings.primaryColor = document.getElementById("cms-primary-color").value;
-      state.settings.studioLocation = document.getElementById("cms-location").value.trim();
-      state.settings.announcementText = document.getElementById("cms-announcement").value.trim();
-      state.settings.heroTitle = document.getElementById("cms-hero-title").value.trim();
-      state.settings.heroSubtitle = document.getElementById("cms-hero-sub").value.trim();
+      try {
+        assertValidAdminSession();
+        state.settings.storeName = document.getElementById("cms-store-name")?.value.trim() || "NaxtGifts";
+        state.settings.primaryColor = document.getElementById("cms-primary-color")?.value || "#EC4899";
+        state.settings.studioLocation = document.getElementById("cms-location")?.value.trim() || "Forquilhinha, SC";
+        state.settings.announcementText = document.getElementById("cms-announcement")?.value.trim() || "";
+        state.settings.heroTitle = document.getElementById("cms-hero-title")?.value.trim() || "";
+        state.settings.heroSubtitle = document.getElementById("cms-hero-sub")?.value.trim() || "";
 
-      await cloudSetDoc("store_settings", "main", state.settings, "upsert");
-      await recordAdminAudit("CMS_BRAND_UPDATED", "Identidade visual e textos atualizados.");
-      applyBrandSettings();
-      showToast("Identidade e textos salvos!", "success");
+        await cloudSetDoc("store_settings", "main", state.settings);
+        applyBrandSettings();
+        await recordAdminAudit("CMS_BRAND_UPDATE", "Identidade visual e textos atualizados.");
+        showToast("Identidade visual salva na nuvem!", "success");
+      } catch (err) {
+        showToast(`Erro ao salvar: ${err.message || "Falha de permissão no Supabase."}`, "error");
+      }
     }
 
     async function adminSavePaymentsAndShipping(e) {
       e.preventDefault();
-      assertValidAdminSession();
-      state.settings.pixKey = document.getElementById("pay-pix-key").value.trim();
-      state.settings.pixReceiverName = document.getElementById("pay-pix-receiver").value.trim();
-      state.settings.freeShippingThreshold = parseFloat(document.getElementById("pay-free-ship").value) || 120;
-      state.settings.shippingRates.sulSudestePac = parseFloat(document.getElementById("pay-pac-ss").value) || 14.9;
-      state.settings.shippingRates.sulSudesteSedex = parseFloat(document.getElementById("pay-sedex-ss").value) || 24.9;
-      state.settings.whatsappNumber = document.getElementById("pay-whatsapp").value.trim();
-      state.settings.instagramUrl = document.getElementById("pay-ig").value.trim();
-      state.settings.pinterestUrl = document.getElementById("pay-pin").value.trim();
+      try {
+        assertValidAdminSession();
+        state.settings.pixKey = document.getElementById("pay-pix-key")?.value.trim() || "";
+        state.settings.pixReceiverName = document.getElementById("pay-pix-receiver")?.value.trim() || "";
+        state.settings.freeShippingThreshold = Number(document.getElementById("pay-free-ship")?.value || 120);
+        state.settings.shippingRates.sulSudestePac = Number(document.getElementById("pay-pac-ss")?.value || 14.9);
+        state.settings.shippingRates.sulSudesteSedex = Number(document.getElementById("pay-sedex-ss")?.value || 24.9);
+        state.settings.whatsappNumber = document.getElementById("pay-whatsapp")?.value.trim() || "";
+        state.settings.instagramUrl = sanitizeUrl(document.getElementById("pay-ig")?.value, "https://instagram.com");
+        state.settings.pinterestUrl = sanitizeUrl(document.getElementById("pay-pin")?.value, "https://pinterest.com");
 
-      const qrFile = document.getElementById("pay-pix-qr-file")?.files?.[0];
-      if (qrFile) {
-        state.settings.pixQrCodeUrl = await uploadFileToCloud(qrFile, "pix-qr");
+        const qrFile = document.getElementById("pay-pix-qr-file")?.files?.[0];
+        if (qrFile) {
+          state.settings.pixQrCodeUrl = await uploadFileToCloud(qrFile, "pix-qr");
+        }
+
+        await cloudSetDoc("store_settings", "main", state.settings);
+        applyBrandSettings();
+        updateCartUI();
+        showToast("Configurações de Pix, Frete e Contatos salvas na nuvem!", "success");
+      } catch (err) {
+        showToast(`Erro ao salvar Pix/Frete: ${err.message || "Verifique o SQL no Supabase."}`, "error");
       }
-
-      await cloudSetDoc("store_settings", "main", state.settings, "upsert");
-      await recordAdminAudit("PAYMENTS_SHIPPING_UPDATED", "Pix, frete e links atualizados.");
-      applyBrandSettings();
-      showToast("Configurações salvas!", "success");
     }
 
     async function adminAddCoupon(e) {
       e.preventDefault();
-      assertValidAdminSession();
-      const code = document.getElementById("new-coupon-code").value.trim().toUpperCase();
-      const type = document.getElementById("new-coupon-type").value;
-      const value = parseFloat(document.getElementById("new-coupon-val").value) || 10;
-      if (!code) return;
-      const c = { id: code, code, type, value, active: true };
-      await cloudSetDoc("coupons", code, c, "upsert");
-      const idx = state.coupons.findIndex((x) => x.id === code);
-      if (idx >= 0) state.coupons[idx] = c;
-      else state.coupons.push(c);
-      renderAdminTabContent();
-      showToast(`Cupom ${code} criado!`, "success");
+      try {
+        assertValidAdminSession();
+        const code = String(document.getElementById("new-coupon-code")?.value || "")
+          .trim()
+          .toUpperCase();
+        const type = document.getElementById("new-coupon-type")?.value || "percent";
+        const value = Number(document.getElementById("new-coupon-val")?.value || 10);
+        if (!code) return;
+        const coupon = { id: code, code, type, value, active: true };
+        await cloudSetDoc("coupons", code, coupon);
+        state.coupons = state.coupons.filter((c) => c.id !== code);
+        state.coupons.push(coupon);
+        renderAdminTabContent();
+        showToast(`Cupom ${code} salvo na nuvem!`, "success");
+      } catch (err) {
+        showToast(err.message || "Erro ao criar cupom.", "error");
+      }
     }
 
-    async function adminDeleteCoupon(code) {
-      assertValidAdminSession();
-      await cloudDeleteDoc("coupons", code);
-      state.coupons = state.coupons.filter((c) => c.id !== code);
-      renderAdminTabContent();
+    async function adminDeleteCoupon(id) {
+      try {
+        assertValidAdminSession();
+        await cloudDeleteDoc("coupons", id);
+        state.coupons = state.coupons.filter((c) => c.id !== id);
+        renderAdminTabContent();
+      } catch (err) {
+        showToast(err.message || "Erro ao remover cupom.", "error");
+      }
     }
 
-    // Supabase Setup SQL Script
-    const SUPABASE_SETUP_SQL = `-- ============================================================================
--- NAXTGIFTS — SUPABASE POSTGRESQL + RLS + AAL2 2FA + STORAGE + REVIEWS
--- ============================================================================
-
-create table if not exists public.store_settings (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.products (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.coupons (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.gallery (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.reviews (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.orders (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.admin_security_logs (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.admin_audit_logs (id text primary key, data jsonb not null, updated_at timestamptz default now());
+    const SUPABASE_SETUP_SQL = `-- SCRIPT COMPLETO IDEMPOTENTE SUPABASE (NAXTGIFTS)
+create table if not exists public.store_settings (id text primary key, data jsonb not null default '{}'::jsonb, updated_at timestamptz default now());
+create table if not exists public.products (id text primary key, data jsonb not null default '{}'::jsonb, updated_at timestamptz default now());
+create table if not exists public.orders (id text primary key, data jsonb not null default '{}'::jsonb, created_at timestamptz default now());
+create table if not exists public.coupons (id text primary key, data jsonb not null default '{}'::jsonb);
+create table if not exists public.media_files (id text primary key, data jsonb not null default '{}'::jsonb, created_at timestamptz default now());
+create table if not exists public.gallery (id text primary key, data jsonb not null default '{}'::jsonb, created_at timestamptz default now());
+create table if not exists public.reviews (id text primary key, data jsonb not null default '{}'::jsonb, created_at timestamptz default now());
+create table if not exists public.admin_security_logs (id text primary key, data jsonb not null default '{}'::jsonb, created_at timestamptz default now());
+create table if not exists public.admin_audit_logs (id text primary key, data jsonb not null default '{}'::jsonb, created_at timestamptz default now());
 create table if not exists public.admin_login_attempts (identifier text primary key, fails int not null default 0, locked_until timestamptz);
 
 alter table public.store_settings enable row level security;
 alter table public.products enable row level security;
+alter table public.orders enable row level security;
 alter table public.coupons enable row level security;
+alter table public.media_files enable row level security;
 alter table public.gallery enable row level security;
 alter table public.reviews enable row level security;
-alter table public.orders enable row level security;
 alter table public.admin_security_logs enable row level security;
 alter table public.admin_audit_logs enable row level security;
 alter table public.admin_login_attempts enable row level security;
 
 create or replace function public.is_verified_super_admin()
-returns boolean language sql security definer stable as '
+returns boolean language sql stable security definer set search_path = public as '
   select exists (
     select 1 from public.store_settings
     where id = ''admin_acl''
       and data->>''adminUid'' = auth.uid()::text
       and data->>''role'' = ''super_admin''
       and coalesce((data->>''active'')::boolean, true) = true
-  )
-  and coalesce(auth.jwt()->>''aal'', '''') = ''aal2'';
+      and coalesce(auth.jwt()->>''aal'', ''aal1'') = ''aal2''
+  );
 ';
 
-create policy "Leitura publica settings" on public.store_settings for select using (id <> 'admin_acl');
+drop policy if exists "Leitura publica settings" on public.store_settings;
+drop policy if exists "Setup inicial admin_acl" on public.store_settings;
+drop policy if exists "Bootstrap primeiro admin_acl" on public.store_settings;
+drop policy if exists "Admin gerencia settings" on public.store_settings;
+
+create policy "Leitura publica settings" on public.store_settings for select using (
+  id <> 'admin_acl' or (auth.uid() is not null and data->>'adminUid' = auth.uid()::text)
+);
 create policy "Admin gerencia settings" on public.store_settings for all using (public.is_verified_super_admin()) with check (public.is_verified_super_admin());
 create policy "Bootstrap primeiro admin_acl" on public.store_settings for insert with check (
   id = 'admin_acl' and auth.uid() is not null and not exists (select 1 from public.store_settings where id = 'admin_acl')
 );
 
+drop policy if exists "Leitura publica produtos" on public.products;
+drop policy if exists "Admin gerencia produtos" on public.products;
 create policy "Leitura publica produtos" on public.products for select using (true);
 create policy "Admin gerencia produtos" on public.products for all using (public.is_verified_super_admin()) with check (public.is_verified_super_admin());
 
+drop policy if exists "Leitura publica cupons" on public.coupons;
+drop policy if exists "Admin gerencia cupons" on public.coupons;
 create policy "Leitura publica cupons" on public.coupons for select using (true);
 create policy "Admin gerencia cupons" on public.coupons for all using (public.is_verified_super_admin()) with check (public.is_verified_super_admin());
 
+drop policy if exists "Leitura publica galeria" on public.gallery;
+drop policy if exists "Admin gerencia galeria" on public.gallery;
 create policy "Leitura publica galeria" on public.gallery for select using (true);
 create policy "Admin gerencia galeria" on public.gallery for all using (public.is_verified_super_admin()) with check (public.is_verified_super_admin());
 
+drop policy if exists "Leitura publica avaliacoes" on public.reviews;
+drop policy if exists "Admin gerencia avaliacoes" on public.reviews;
 create policy "Leitura publica avaliacoes" on public.reviews for select using (true);
 create policy "Admin gerencia avaliacoes" on public.reviews for all using (public.is_verified_super_admin()) with check (public.is_verified_super_admin());
 
+drop policy if exists "Cliente cria pedido" on public.orders;
+drop policy if exists "Admin le pedidos" on public.orders;
+drop policy if exists "Admin atualiza pedidos" on public.orders;
+drop policy if exists "Admin exclui pedidos" on public.orders;
 create policy "Cliente cria pedido" on public.orders for insert with check (true);
 create policy "Admin le pedidos" on public.orders for select using (public.is_verified_super_admin());
-create policy "Admin atualiza pedidos" on public.orders for update using (public.is_verified_super_admin()) with check (public.is_verified_super_admin());
+create policy "Admin atualiza pedidos" on public.orders for update using (public.is_verified_super_admin());
 create policy "Admin exclui pedidos" on public.orders for delete using (public.is_verified_super_admin());
 
-create policy "Insert logs seguranca" on public.admin_security_logs for insert with check (true);
+drop policy if exists "Insere logs seguranca" on public.admin_security_logs;
+drop policy if exists "Admin le logs seguranca" on public.admin_security_logs;
+drop policy if exists "Admin gerencia auditoria" on public.admin_audit_logs;
+create policy "Insere logs seguranca" on public.admin_security_logs for insert with check (true);
 create policy "Admin le logs seguranca" on public.admin_security_logs for select using (public.is_verified_super_admin());
-create policy "Admin gerencia audit" on public.admin_audit_logs for all using (public.is_verified_super_admin()) with check (public.is_verified_super_admin());
+create policy "Admin gerencia auditoria" on public.admin_audit_logs for all using (public.is_verified_super_admin()) with check (public.is_verified_super_admin());
 
-create or replace function public.track_order_public(p_order_id text)
-returns jsonb language plpgsql security definer as '
-declare v_data jsonb;
+create or replace function public.verify_admin_gateway_acl()
+returns jsonb language plpgsql security definer stable set search_path = public as '
+declare v_acl jsonb;
 begin
-  select data into v_data from public.orders where upper(id) = upper(trim(p_order_id));
-  if v_data is null then return null; end if;
+  select data into v_acl from public.store_settings where id = ''admin_acl'';
+  if v_acl is null then
+    return jsonb_build_object(''hasAdmin'', false, ''isAdmin'', false);
+  end if;
   return jsonb_build_object(
-    ''id'', v_data->>''id'',
-    ''date'', v_data->>''date'',
-    ''status'', v_data->>''status'',
-    ''trackingCode'', coalesce(v_data->>''trackingCode'', ''Aguardando postagem''),
-    ''total'', (v_data->>''total'')::numeric,
-    ''firstName'', split_part(coalesce(v_data->''customer''->>''name'', ''Cliente''), '' '', 1),
-    ''city'', coalesce(v_data->''shipping''->>''city'', ''''),
-    ''uf'', coalesce(v_data->''shipping''->>''uf'', ''''),
-    ''productSummary'', coalesce(v_data->''items''->0->>''productName'', ''Personalizado'')
+    ''hasAdmin'', true,
+    ''isAdmin'', (
+      auth.uid() is not null
+      and v_acl->>''adminUid'' = auth.uid()::text
+      and v_acl->>''role'' = ''super_admin''
+      and coalesce((v_acl->>''active'')::boolean, true) = true
+    )
   );
 end;
 ';
 
+create or replace function public.track_order_public(p_order_id text)
+returns jsonb language plpgsql security definer set search_path = public as '
+declare v_order jsonb; v_clean_id text := upper(trim(regexp_replace(coalesce(p_order_id, ''''), ''^#'', ''''))); v_full_name text;
+begin
+  select data into v_order from public.orders where upper(id) = v_clean_id limit 1;
+  if v_order is null then return null; end if;
+  v_full_name := trim(coalesce(v_order->''customer''->>''name'', ''Cliente''));
+  return jsonb_build_object(
+    ''id'', coalesce(v_order->>''id'', v_clean_id),
+    ''date'', coalesce(v_order->>''date'', ''''),
+    ''status'', coalesce(v_order->>''status'', ''Aguardando Conferência''),
+    ''trackingCode'', coalesce(v_order->>''trackingCode'', ''Aguardando postagem''),
+    ''total'', coalesce((v_order->>''total'')::numeric, 0),
+    ''firstName'', split_part(v_full_name, '' '', 1),
+    ''city'', coalesce(v_order->''shipping''->>''city'', ''''),
+    ''uf'', coalesce(v_order->''shipping''->>''uf'', '''')
+  );
+end;
+';
+grant execute on function public.track_order_public(text) to anon, authenticated;
+
 create or replace function public.submit_order_review(p_order_id text, p_rating int, p_city text, p_comment text)
-returns jsonb language plpgsql security definer as '
+returns jsonb language plpgsql security definer set search_path = public as '
 declare
-  v_order jsonb;
-  v_clean_id text;
-  v_full_name text;
-  v_first text;
-  v_last text;
-  v_display_name text;
-  v_city text;
-  v_review jsonb;
+  v_order jsonb; v_clean_id text; v_full_name text; v_first text; v_last text; v_display_name text; v_city text; v_review jsonb;
 begin
   v_clean_id := upper(trim(p_order_id));
   select data into v_order from public.orders where upper(id) = v_clean_id;
@@ -4998,18 +5128,20 @@ begin
   return v_review;
 end;
 ';
+grant execute on function public.submit_order_review(text, int, text, text) to anon, authenticated;
 
 create or replace function public.decrement_product_stock(p_product_id text, p_qty int)
-returns void language plpgsql security definer as '
+returns void language plpgsql security definer set search_path = public as '
 begin
   update public.products
   set data = jsonb_set(data, ''{stock}'', to_jsonb(greatest(0, coalesce((data->>''stock'')::int, 0) - greatest(1, p_qty))))
   where id = p_product_id;
 end;
 ';
+grant execute on function public.decrement_product_stock(text, int) to anon, authenticated;
 
 create or replace function public.check_admin_login_gate(p_identifier text, p_action text)
-returns jsonb language plpgsql security definer as '
+returns jsonb language plpgsql security definer set search_path = public as '
 declare v_rec public.admin_login_attempts%rowtype;
 begin
   select * into v_rec from public.admin_login_attempts where identifier = lower(p_identifier);
@@ -5032,16 +5164,23 @@ begin
   end if;
 end;
 ';
+grant execute on function public.check_admin_login_gate(text, text) to anon, authenticated;
 
-insert into storage.buckets (id, name, public) values ('naxtgifts', 'naxtgifts', true) on conflict (id) do nothing;
+insert into storage.buckets (id, name, public) values ('naxtgifts', 'naxtgifts', true) on conflict (id) do update set public = true;
+drop policy if exists "Upload publico naxtgifts" on storage.objects;
+drop policy if exists "Leitura publica naxtgifts" on storage.objects;
 create policy "Upload publico naxtgifts" on storage.objects for insert with check (bucket_id = 'naxtgifts');
 create policy "Leitura publica naxtgifts" on storage.objects for select using (bucket_id = 'naxtgifts');
-`;
+
+do ' begin
+  alter publication supabase_realtime add table public.store_settings, public.products, public.orders, public.coupons, public.gallery, public.reviews;
+exception when duplicate_object then null;
+end ';`;
 
     async function copySupabaseSqlScript() {
       try {
         await navigator.clipboard.writeText(SUPABASE_SETUP_SQL);
-        showToast("Script SQL copiado para a área de transferência!", "success");
+        showToast("Script SQL do Supabase copiado!", "success");
       } catch {
         const ta = document.createElement("textarea");
         ta.value = SUPABASE_SETUP_SQL;
@@ -5049,7 +5188,7 @@ create policy "Leitura publica naxtgifts" on storage.objects for select using (b
         ta.select();
         document.execCommand("copy");
         document.body.removeChild(ta);
-        showToast("Script SQL copiado!", "success");
+        showToast("Script SQL do Supabase copiado!", "success");
       }
     }
 
